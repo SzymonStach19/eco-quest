@@ -1,0 +1,116 @@
+'use strict';
+/* main.js end to end: the kit's real Car on a fake signal link, the real cluster-render client against the fake
+ * service. It starts with no data and draws the Start page; driving starts a trip; a high recuperation needle puts the
+ * indicator on the cluster (one image layer, made visible) and it goes once the needle drops; the buttons wait while
+ * moving; P ends the trip; the drivers setting adds a driver and the driver button switches; exit closes the layer. */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+const { createFake } = require('./fake_cluster_render');
+
+const KIT = path.join(__dirname, '..', '..', 'kit', 'runtime');
+const APP = path.join(__dirname, '..', '..', 'apps', 'szs_ecoquest');
+const MAIN = path.join(APP, 'main.js');
+const SPEC = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+const { Recorder } = require(path.join(KIT, 'record.js'));
+const themes = require(path.join(KIT, 'themes.js'));
+const I = { CDS: 'de.bmw.infotainment.vehicle.CDS', V2: 'de.bmw.infotainment.vehicle.Vehicle2', CDS2: 'de.bmw.infotainment.vehicle.CDS2',
+    VI: 'de.bmw.infrastructure.VehicleInformation', EFF2: 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2' };
+const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+async function until(fn, ms, what) {
+    const end = Date.now() + (ms || 3000);
+    while (Date.now() < end) { if (fn()) return; await wait(10); }
+    throw new Error('timed out waiting for ' + what);
+}
+
+async function start() {
+    const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '.sock');
+    const msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
+    const fake = createFake(sock, (m) => msgs.push(m), null, { lingerMs: 100 });
+    SPEC.settings.forEach((s) => { values[s.key] = s.default; });
+    const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
+    const log = { info: (m) => lines.push(m), warn: (m) => lines.push('WARN ' + m), error: (m) => lines.push('ERR ' + m) };
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
+    const drawn = [];
+    const ctx = {
+        settings, log, dataDir, spec: SPEC,
+        signals: { watch: (iface, inst, h) => { (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
+        ui: { isVisible: () => true, onVisible: () => {}, onClick: (n, fn) => { clicks[n] = fn; }, image: () => Promise.resolve(), open: () => Promise.resolve() },
+        loop: () => {}, theme: () => themes.theme('m_tricolour'),
+        canvas: (w, h) => {
+            const r = new Recorder(w, h, { textScale: 1 }).reset(), text = r.text.bind(r);
+            r.text = function (s) { drawn.push(String(s)); return text.apply(null, arguments); };
+            return r;
+        },
+    };
+    const realResolve = Module._resolveFilename;
+    Module._resolveFilename = function (req, parent) {
+        if (/^\.\/kit\//.test(req) && parent && parent.filename && path.dirname(parent.filename) === APP) return realResolve.call(this, path.join(KIT, req.slice(6)), parent);
+        return realResolve.apply(this, arguments);
+    };
+    let app = null;
+    const id = path.join(KIT, 'mgu.js');
+    try {
+        process.env.ECOQUEST_CR_SOCKET = sock;
+        require.cache[id] = { id, filename: id, loaded: true, exports: { run: (a) => { app = a; } } };
+        delete require.cache[MAIN];
+        require(MAIN);
+        await app.start(ctx);
+    } finally {
+        Module._resolveFilename = realResolve;
+        delete require.cache[id];
+        delete process.env.ECOQUEST_CR_SOCKET;
+    }
+    const feed = (iface, field, v) => (subs[iface] || []).forEach((h) => { if (h[field]) h[field](v); });
+    const car = { kmh: null, recup: 0 };
+    const timer = setInterval(() => {
+        if (car.kmh === null) return;
+        feed(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 0 });
+        feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: car.recup ? 0 : 20, displayActualValuePowerRelativeRecuperation: car.recup });
+        feed(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round(((car.recup ? -0.1 : 0) * 9.80665 + 65) / 0.002) });
+        feed(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(car.kmh / 0.015625) });
+    }, 50);
+    return { msgs, lines, clicks, settings, drawn, dataDir, feed, car, fake,
+        stop: () => new Promise((res) => { clearInterval(timer); process.emit('exit'); fake.close(res); }) };
+}
+/** The indicator layer's visibility as the service last heard it (its layer message, then each set). */
+const visibleNow = (msgs) => { const v = msgs.filter((m) => (m.op === 'layer' || m.op === 'set') && m.visible !== undefined); return v.length ? !!v[v.length - 1].visible : null; };
+const layerOps = (msgs) => msgs.filter((m) => m.op === 'layer' || m.op === 'set');
+
+module.exports = [
+    ['main: starts, drives, shows the indicator on the cluster, ends the trip in P, switches drivers', async () => {
+        const r = await start();
+        try {
+            await until(() => r.drawn.length > 10, 2000, 'the Start page');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.join('\n'));
+            assert.strictEqual(layerOps(r.msgs).length, 0, 'no layer before anything happens');
+            assert.ok(r.drawn.some((s) => /Zarobione/.test(s)), 'Start: ' + r.drawn.slice(0, 12).join(','));
+            r.car.kmh = 50;
+            await until(() => r.lines.some((l) => /trip started/.test(l)), 3000, 'a trip');
+            r.drawn.length = 0;
+            r.clicks.BTN_NEXT();
+            await until(() => r.drawn.indexOf('Na postoju') >= 0, 2000, 'the moving note');
+            r.car.recup = 45;
+            try { await until(() => visibleNow(r.msgs) === true, 3000, 'the indicator shown'); } catch (e) {
+                throw new Error(e.message + ': ' + JSON.stringify(r.msgs.slice(0, 6)).slice(0, 900) + ' | ' + r.lines.filter((l) => /kombi|cluster|trip/.test(l)).join('; '));
+            }
+            assert.ok(r.msgs.some((m) => m.op === 'frame'), 'its pixels went');
+            const layer = r.msgs.filter((m) => m.op === 'layer')[0];
+            assert.strictEqual(layer.target, 'panel'); assert.strictEqual(layer.kind, 'image');
+            r.car.recup = 0;
+            await until(() => visibleNow(r.msgs) === false, 5000, 'the indicator hidden');
+            r.car.kmh = 0;
+            await wait(200);
+            r.feed(I.VI, 'statusGearboxDrive', { statusActualStageDrive: 'P' });
+            r.car.kmh = null;
+            await until(() => r.lines.some((l) => /trip ended \(P\)/.test(l)), 3000, 'the trip ended in P');
+            r.settings.set('drivers', 2);
+            r.clicks.BTN_DRIVER();
+            await until(() => r.lines.some((l) => /driver: p2/.test(l)), 2000, 'the second driver');
+            assert.ok(JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).active === 'p2');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { await r.stop(); }
+    }],
+];

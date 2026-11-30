@@ -1,0 +1,404 @@
+'use strict';
+/**
+ * pages.js - Eco Quest's screens on the centre display (the kit's 1600 x 520 page: a record.js Recorder or a canvas.js
+ * Canvas; the same calls) and its moments for the cluster. Graphite cards on black, Manrope, BMW M's colours woven into
+ * the progress (bars and badge tiles run from M light blue to M red), Manhattan green for money, gold for rewards.
+ * Pure drawing: no I/O, Node 8.
+ *
+ *   TABS                          the page tabs (the kit's tab bar: G.frame)
+ *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, sortBy,
+ *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, item, seasonName, toast }
+ *   toast(cv, cx, y, e)           a moment on the centre screen (m.toast draws one over the page)
+ *   kombiToast(cv, x, y, e, k)    a moment on the cluster, in the style of BMW's own cluster texts
+ */
+const G = require('./kit/gauges');
+const Rl = require('./rules');
+const B = require('./badge');
+
+const TABS = ['Start', 'Trasa', 'Rangi', 'Wyzwania', 'Plecak', 'Osiągnięcia', 'Ranking'];
+const W = 1600, TOP = 56, H = 448, M = 24, GAP = 16;
+/**
+ * Graphite: neutral dark grey cards and white text; Manhattan green (BMW's dark olive with a golden flake, lifted to read
+ * on black) for money and what is done, gold for rewards and ranks. PALETTES keeps the other variants that were shown.
+ */
+const PALETTES = {
+    graphite: { card: '#161617', raised: '#232325', line: '#2f2f32', text: '#f2f2f2', sub: '#9b9b9f', faint: '#5f5f63',
+        accent: '#7f9a6e', track: '#28282a', gold: '#c7a25a' },
+    metallic: { card: '#161a14', raised: '#22281f', line: '#2e3529', text: '#eef0ea', sub: '#9aa293', faint: '#5e6659',
+        accent: '#93a882', track: '#262c22', gold: '#c9a862' },
+    champagne: { card: '#17160f', raised: '#24221a', line: '#302d23', text: '#f3efe5', sub: '#a39d8c', faint: '#666052',
+        accent: '#d2b87a', track: '#2a281f', gold: '#8fa47c' },
+};
+const C = Object.assign({ bg: '#000000', warn: '#e0a14b', bad: '#d9776a' }, PALETTES.graphite);
+function setPalette(name) { Object.assign(C, PALETTES[name] || PALETTES.graphite); }
+// BMW M's colours along a bar or a ring of tiles: M light blue, M blue (lifted to read on graphite), into M red
+const M_RAMP = ['#81c4ff', '#3f7fc8', '#2c5fa8', '#b03a5a', '#e7222e'];
+const M_LIGHT = M_RAMP[0];
+// each rank's metal (its won badge's centre and frame)
+const METAL = ['#8e9aa8', '#c58a5a', '#c8ced6', '#d8b25b', '#a9d0e0', '#e05a5a'];
+const RARITY = () => ({ common: C.sub, rare: M_LIGHT, epic: C.gold });
+
+const isNum = (x) => typeof x === 'number' && isFinite(x);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const num = (x) => (Math.round(x) === x ? String(x) : x.toFixed(1)).replace('.', ',');
+const thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const money = (x) => (isNum(x) ? x.toFixed(2) : '0.00').replace('.', ',');
+const alpha = (hex, a) => hex + ('0' + Math.round(clamp(a, 0, 1) * 255).toString(16)).slice(-2);
+function hexMix(a, b, k) {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), A = p(a), Bc = p(b);
+    return '#' + A.map((v, i) => ('0' + Math.round(v + (Bc[i] - v) * k).toString(16)).slice(-2)).join('');
+}
+function mAt(f) {
+    const x = clamp(f, 0, 1) * (M_RAMP.length - 1), i = Math.min(M_RAMP.length - 2, Math.floor(x));
+    return hexMix(M_RAMP[i], M_RAMP[i + 1], x - i);
+}
+const look = () => ({ track: C.track, card: C.card, text: C.text, mAt });
+
+/* ---------- the parts ---------- */
+const card = (cv, x, y, w, h) => cv.roundRect(x, y, w, h, 26, C.card);
+const text = (cv, s, x, y, size, c, align, font) => cv.text(String(s), x, y, size, c, { align: align || 'left', font: font || 'label' });
+const title = (cv, s, x, y) => text(cv, s, x, y, 24, C.text, 'left', 'bold');
+const hairline = (cv, x, y, w) => cv.fillRect(x, y, w, 1, C.line);
+/** s cut to fit w px at size (font), with an ellipsis. */
+function fit(cv, s, w, size, font) {
+    let t = String(s);
+    if (cv.textWidth(t, size, { font: font || 'label' }) <= w) return t;
+    while (t.length > 1 && cv.textWidth(t + '…', size, { font: font || 'label' }) > w) t = t.slice(0, -1);
+    return t.replace(/\s+$/, '') + '…';
+}
+/** A segmented bar (as a car's gauge); c 'M': each segment takes the M colour of its place along the bar. */
+function segs(cv, x, y, w, h, n, f, c, gap) {
+    const g = gap === undefined ? 5 : gap, sw = (w - g * (n - 1)) / n, sl = Math.min(8, h * 0.6), lit = clamp(f, 0, 1) * n;
+    for (let i = 0; i < n; i++) {
+        const x0 = x + i * (sw + g), k = clamp(lit - i, 0, 1), col = c === 'M' ? mAt(n > 1 ? i / (n - 1) : 0) : c;
+        const q = [[x0 + sl, y], [x0 + sw, y], [x0 + sw - sl, y + h], [x0, y + h]];
+        cv.quad(q, C.track);
+        if (k > 0) cv.quad(q, k >= 1 ? col : alpha(col, 0.25 + 0.75 * k));
+    }
+}
+function check(cv, cx, cy, r, done) {
+    if (!done) { cv.arc(cx, cy, r - 2.5, r, 0, 360, C.faint); return; }
+    cv.circle(cx, cy, r, C.accent);
+    cv.line(cx - r * 0.42, cy + r * 0.02, cx - r * 0.1, cy + r * 0.34, 3, C.bg);
+    cv.line(cx - r * 0.1, cy + r * 0.34, cx + r * 0.45, cy - r * 0.3, 3, C.bg);
+}
+function pill(cv, s, x, y, c, align) {
+    const w = cv.textWidth(String(s).toUpperCase(), 16, { font: 'bold', spacing: 1.2 }) + 28, x0 = align === 'right' ? x - w : x;
+    cv.roundRect(x0, y, w, 30, 15, alpha(c, 0.18));
+    cv.text(String(s).toUpperCase(), x0 + w / 2, y + 21, 16, c, { align: 'center', font: 'bold', spacing: 1.2 });
+    return w;
+}
+/** A backpack item's symbol on a soft circle. */
+function itemIcon(cv, kind, cx, cy, r) {
+    const c = { shield: M_LIGHT, reroll: C.sub, double: C.accent, boost: C.gold }[kind] || C.sub, s = r * 1.1;
+    cv.circle(cx, cy, r, alpha(c, 0.18));
+    if (kind === 'shield') {
+        cv.quad([[cx - s * 0.42, cy - s * 0.42], [cx + s * 0.42, cy - s * 0.42], [cx + s * 0.42, cy + s * 0.02], [cx - s * 0.42, cy + s * 0.02]], c);
+        cv.quad([[cx - s * 0.42, cy + s * 0.02], [cx + s * 0.42, cy + s * 0.02], [cx + s * 0.04, cy + s * 0.48], [cx - s * 0.04, cy + s * 0.48]], c);
+    } else if (kind === 'boost') {
+        cv.quad([[cx + s * 0.14, cy - s * 0.5], [cx - s * 0.3, cy + s * 0.08], [cx + s * 0.04, cy + s * 0.08], [cx + s * 0.04, cy + s * 0.08]], c);
+        cv.quad([[cx - s * 0.04, cy - s * 0.08], [cx + s * 0.3, cy - s * 0.08], [cx - s * 0.14, cy + s * 0.5], [cx - s * 0.14, cy + s * 0.5]], c);
+    } else if (kind === 'double') text(cv, '2×', cx, cy + s * 0.26, s * 0.72, c, 'center', 'bold');
+    else if (kind === 'reroll') {
+        cv.arc(cx, cy, s * 0.3, s * 0.42, 40, 320, c, { round: true });
+        cv.quad([[cx - s * 0.06, cy - s * 0.55], [cx + s * 0.26, cy - s * 0.36], [cx - s * 0.06, cy - s * 0.16], [cx - s * 0.06, cy - s * 0.16]], c);
+    }
+}
+/** The badge of a rank as the view stands: won ranks full, the current one by its tiles, later ones dark. */
+function badgeFor(cv, cx, cy, R, v, i, small) {
+    const tr = Rl.TIERS[i], cur = i === v.tierIndex, done = i < v.tierIndex, tl = cur ? B.tilesOf(v, tr) : null;
+    B.rankBadge(cv, cx, cy, R, { tier: i, xp: cur ? tl.xp : 0, gate: cur ? tl.gate : (tr.gate || [1, 1, 1]).map(() => done), metal: METAL[i],
+        mark: tr.name[0], done, small }, look());
+}
+const daysPl = (n) => (n === 1 ? ' dzień' : ' dni');
+
+/* ---------- Start ---------- */
+function home(cv, t, m) {
+    const v = m.v, y0 = TOP, cw = (W - 2 * M - 2 * GAP) / 3;
+    // the driver: level, XP, streak
+    card(cv, M, y0, cw, H);
+    title(cv, v.name, M + 28, y0 + 48);
+    pill(cv, v.tier + (v.stars ? ' ' + new Array(v.stars + 1).join('★') : ''), M + cw - 28, y0 + 24, METAL[v.tierIndex], 'right');
+    text(cv, 'Poziom', M + 28, y0 + 112, 19, C.sub);
+    text(cv, v.level, M + 28, y0 + 214, 120, C.text, 'left', 'num');
+    const r = M + cw - 28;
+    text(cv, thousands(v.into) + ' / ' + thousands(v.need) + ' XP', r, y0 + 168, 22, C.text, 'right', 'bold');
+    text(cv, v.atTop ? thousands(v.waiting) + ' XP czeka na próg' : 'jeszcze ' + thousands(v.need - v.into) + ' XP do poziomu ' + (v.level + 1), r, y0 + 200, 18, v.atTop ? C.gold : C.sub, 'right');
+    segs(cv, M + 28, y0 + 240, cw - 56, 16, 20, v.atTop ? 1 : v.into / v.need, v.atTop ? C.gold : 'M');
+    hairline(cv, M + 28, y0 + 300, cw - 56);
+    text(cv, 'Seria', M + 28, y0 + 346, 19, C.sub);
+    text(cv, v.streak.days + daysPl(v.streak.days), M + 28, y0 + 400, 40, C.text, 'left', 'num');
+    text(cv, 'Mnożnik XP', M + cw / 2 + 10, y0 + 346, 19, C.sub);
+    text(cv, '×' + v.mult.toFixed(2).replace('.', ','), M + cw / 2 + 10, y0 + 400, 40, M_LIGHT, 'left', 'num');
+    // the rank's badge
+    const x1 = M + cw + GAP, tl = B.tilesOf(v, Rl.TIERS[v.tierIndex]);
+    card(cv, x1, y0, cw, H);
+    title(cv, 'Odznaka rangi', x1 + 28, y0 + 48);
+    text(cv, tl.lit + ' z ' + tl.total, x1 + cw - 28, y0 + 48, 20, C.sub, 'right', 'bold');
+    badgeFor(cv, x1 + cw / 2, y0 + 220, 120 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false);
+    text(cv, v.tier, x1 + cw / 2, y0 + 384, 26, METAL[v.tierIndex], 'center', 'bold');
+    text(cv, v.nextTier ? 'Następna: ' + v.nextTier : 'Najwyższa ranga', x1 + cw / 2, y0 + 416, 18, C.sub, 'center');
+    // earned and today
+    const x2 = x1 + cw + GAP, h1 = 196, h2 = H - h1 - GAP;
+    card(cv, x2, y0, cw, h1);
+    title(cv, 'Zarobione w tym miesiącu', x2 + 28, y0 + 48);
+    const w = text(cv, money(v.earned.month), x2 + 28, y0 + 136, 72, C.text, 'left', 'num');
+    text(cv, 'zł', x2 + 28 + w + 10, y0 + 136, 28, C.sub, 'left', 'bold');
+    text(cv, 'Ostatnia trasa ' + money(v.earned.last) + ' zł   ·   łącznie ' + money(v.earned.total) + ' zł', x2 + 28, y0 + 174, 17, C.sub);
+    const y2 = y0 + h1 + GAP, done = v.daily.filter((c) => c.done).length;
+    card(cv, x2, y2, cw, h2);
+    title(cv, 'Dzisiaj', x2 + 28, y2 + 48);
+    text(cv, done + ' z 3', x2 + cw - 28, y2 + 48, 20, done === 3 ? M_LIGHT : C.sub, 'right', 'bold');
+    v.daily.forEach((c, i) => {
+        const y = y2 + 98 + i * 52;
+        text(cv, c.text, x2 + 28, y, 19, C.text, 'left', 'bold');
+        text(cv, c.done ? 'gotowe' : num(c.now) + ' / ' + num(c.goal), x2 + cw - 28, y, 17, c.done ? M_LIGHT : C.sub, 'right', 'bold');
+        segs(cv, x2 + 28, y + 12, cw - 56, 10, 14, c.now / c.goal, 'M', 4);
+    });
+}
+
+/* ---------- Trasa ---------- */
+function trip(cv, t, m) {
+    const tr = m.trip || {}, s = tr.live || tr.last, y0 = TOP;
+    card(cv, M, y0, 440, H);
+    title(cv, tr.live ? 'Ta trasa' : 'Ostatnia trasa', M + 28, y0 + 48);
+    if (!s) { text(cv, 'Jeszcze bez tras', M + 220, y0 + 240, 26, C.sub, 'center'); return; }
+    const sc = isNum(s.score) ? s.score : 0;
+    text(cv, 'Ocena', M + 28, y0 + 112, 19, C.sub);
+    text(cv, sc, M + 28, y0 + 250, 140, C.text, 'left', 'num');
+    text(cv, '/ 100', M + 28 + cv.textWidth(String(sc), 140, { font: 'num' }) + 12, y0 + 250, 26, C.sub);
+    segs(cv, M + 28, y0 + 284, 384, 18, 10, sc / 100, 'M');
+    hairline(cv, M + 28, y0 + 340, 384);
+    text(cv, 'Punkty', M + 28, y0 + 386, 19, C.sub);
+    text(cv, '+' + thousands(s.points || 0), M + 412, y0 + 392, 40, M_LIGHT, 'right', 'num');
+    // the moments
+    const x1 = M + 440 + GAP, w1 = 560;
+    card(cv, x1, y0, w1, H);
+    title(cv, 'Chwile', x1 + 28, y0 + 48);
+    const ev = (tr.events || []).slice(-8).reverse();
+    if (!ev.length) text(cv, tr.live ? 'Tu pojawią się Twoje dobre chwile' : 'Brak', x1 + 28, y0 + 104, 19, C.sub);
+    ev.forEach((e, i) => {
+        const y = y0 + 102 + i * 44, good = e.points > 0;
+        if (i) hairline(cv, x1 + 28, y - 30, w1 - 56);
+        text(cv, e.text, x1 + 28, y, 21, i === 0 ? C.text : C.sub);
+        text(cv, (good ? '+' : '') + e.points, x1 + w1 - 28, y, 22, good ? M_LIGHT : C.bad, 'right', 'bold');
+    });
+    // the details
+    const x2 = x1 + w1 + GAP, w2 = W - M - x2;
+    card(cv, x2, y0, w2, H);
+    title(cv, 'Szczegóły', x2 + 28, y0 + 48);
+    const rows = [['Dystans', num(Math.round((s.km || 0) * 10) / 10) + ' km'], ['Na prądzie', num(Math.round((s.evKm || 0) * 10) / 10) + ' km'],
+        ['Odzyskana energia', (s.regenKwh || 0).toFixed(2).replace('.', ',') + ' kWh'], ['Płynne zatrzymania', (s.smooth || 0) + ' z ' + ((s.stops || 0) + (s.slows || 0))],
+        ['Łagodne ruszenia', (s.gentle || 0) + ' z ' + (s.launches || 0)], ['Mocne zdarzenia', String((s.hard || 0) + (s.hardLaunch || 0) + (s.kicks || 0))]];
+    rows.forEach((r, i) => {
+        const y = y0 + 102 + i * 44;
+        if (i) hairline(cv, x2 + 28, y - 30, w2 - 56);
+        text(cv, r[0], x2 + 28, y, 19, C.sub);
+        text(cv, r[1], x2 + w2 - 28, y, 20, C.text, 'right', 'bold');
+    });
+    hairline(cv, x2 + 28, y0 + 358, w2 - 56);
+    text(cv, 'Zarobione', x2 + 28, y0 + 398, 19, C.sub);
+    text(cv, money(s.pln) + ' zł', x2 + w2 - 28, y0 + 402, 30, C.text, 'right', 'num');
+    if (isNum(tr.ghost)) text(cv, (tr.ghost >= 0 ? '+' : '') + tr.ghost + ' pkt względem Twojej najlepszej podobnej trasy', x2 + 28, y0 + 432, 15, C.sub);
+}
+
+/* ---------- Rangi ---------- */
+function tiers(cv, t, m) {
+    const v = m.v, y0 = TOP, top = 304;
+    card(cv, M, y0, 440, top);
+    const tl = B.tilesOf(v, Rl.TIERS[v.tierIndex]);
+    badgeFor(cv, M + 150, y0 + 160, 112 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false);
+    text(cv, v.tier, M + 300, y0 + 132, 28, METAL[v.tierIndex], 'left', 'bold');
+    text(cv, 'Poziom ' + v.level, M + 300, y0 + 166, 19, C.text);
+    text(cv, tl.lit + ' z ' + tl.total + ' kafelków', M + 300, y0 + 196, 17, C.sub);
+    const x1 = M + 440 + GAP, w1 = W - M - x1;
+    card(cv, x1, y0, w1, top);
+    if (!v.gate) {
+        title(cv, 'Najwyższa ranga', x1 + 28, y0 + 48);
+        text(cv, 'Gwiazdka co 5 poziomów. Masz ich: ' + v.stars, x1 + 28, y0 + 110, 22, C.gold);
+    } else {
+        const done = v.gate.filter((c) => c.done).length;
+        title(cv, 'Do rangi ' + v.nextTier, x1 + 28, y0 + 48);
+        text(cv, done + ' z ' + v.gate.length + (v.atTop ? '   ·   ' + thousands(v.waiting) + ' XP czeka' : ''), x1 + w1 - 28, y0 + 48, 19, done === v.gate.length ? C.accent : C.sub, 'right', 'bold');
+        v.gate.forEach((c, i) => {
+            const y = y0 + 98 + i * 42;
+            check(cv, x1 + 44, y - 7, 12, c.done);
+            text(cv, c.text, x1 + 70, y, 19, c.done ? C.text : C.sub);
+            segs(cv, x1 + w1 - 420, y - 14, 300, 10, 10, c.goal ? c.now / c.goal : 0, 'M', 4);
+            text(cv, num(Math.min(c.now, c.goal)) + ' / ' + num(c.goal), x1 + w1 - 28, y, 17, C.sub, 'right');
+        });
+    }
+    // the shelf of rank badges
+    const y1 = y0 + top + GAP, h1 = H - top - GAP;
+    card(cv, M, y1, W - 2 * M, h1);
+    const step = (W - 2 * M - 60) / 6;
+    Rl.TIERS.forEach((tr, i) => {
+        const x = M + 74 + i * step;
+        badgeFor(cv, x, y1 + h1 / 2 - 6, 30 * B.SIZE[i], v, i, true);
+        text(cv, tr.name, x + 52, y1 + h1 / 2 + 2, 19, i < v.tierIndex ? METAL[i] : i === v.tierIndex ? C.text : C.faint, 'left', 'bold');
+        text(cv, i < v.tierIndex ? 'zdobyta' : i === v.tierIndex ? 'w drodze' : tr.from + (tr.to === Infinity ? '+' : '–' + tr.to), x + 52, y1 + h1 / 2 + 26, 15, C.faint);
+    });
+}
+
+/* ---------- Wyzwania ---------- */
+function challenges(cv, t, m) {
+    const v = m.v, y0 = TOP;
+    const block = (x, w, head, list, reward, note, ends) => {
+        card(cv, x, y0, w, H);
+        title(cv, head, x + 28, y0 + 48);
+        text(cv, ends, x + w - 28, y0 + 48, 17, C.faint, 'right');
+        list.forEach((c, i) => {
+            const y = y0 + 112 + i * 100;
+            text(cv, c.text, x + 28, y, 23, C.text, 'left', 'bold');
+            text(cv, c.done ? 'gotowe' : num(c.now) + ' / ' + num(c.goal), x + w - 28, y, 19, c.done ? M_LIGHT : C.sub, 'right', 'bold');
+            segs(cv, x + 28, y + 18, w - 56, 14, 16, c.now / c.goal, 'M', 5);
+            text(cv, reward, x + 28, y + 60, 16, C.faint);
+        });
+        text(cv, note, x + 28, y0 + H - 26, 17, C.sub);
+    };
+    block(M, 900, 'Dzienne', v.daily, '+50 XP', 'Wszystkie trzy dzisiaj: +50 XP i przedmiot', 'nowe o północy');
+    block(M + 900 + GAP, W - 2 * M - 900 - GAP, 'Tygodniowe', v.weekly, '+200 XP i przedmiot', 'Dwa na tydzień', 'nowe w poniedziałek');
+}
+
+/* ---------- Plecak ---------- */
+function backpack(cv, t, m) {
+    const v = m.v, y0 = TOP, w0 = 780;
+    card(cv, M, y0, w0, H);
+    title(cv, 'Przedmioty', M + 28, y0 + 48);
+    text(cv, m.parked ? 'Użyj przyciskiem Użyj' : 'Użyjesz na postoju', M + w0 - 28, y0 + 48, 17, C.faint, 'right');
+    ['shield', 'reroll', 'double', 'boost'].forEach((k, i) => {
+        const y = y0 + 74 + i * 92, n = v.backpack[k] || 0, it = Rl.ITEMS[k];
+        if (m.item === i) cv.roundRect(M + 12, y, w0 - 24, 84, 18, C.raised);
+        else if (i) hairline(cv, M + 100, y, w0 - 128);
+        itemIcon(cv, k, M + 58, y + 42, 26);
+        text(cv, it.name, M + 100, y + 38, 22, n ? C.text : C.sub, 'left', 'bold');
+        text(cv, it.desc, M + 100, y + 64, 17, C.sub);
+        text(cv, '×' + n, M + w0 - 32, y + 52, 32, n ? C.text : C.faint, 'right', 'num');
+    });
+    const x1 = M + w0 + GAP, w1 = W - M - x1, have = v.cards.filter((c) => c.have).length;
+    card(cv, x1, y0, w1, H);
+    title(cv, 'Kolekcja', x1 + 28, y0 + 48);
+    text(cv, have + ' z 12', x1 + w1 - 28, y0 + 48, 19, C.sub, 'right', 'bold');
+    text(cv, 'Trasa z oceną 85+ może przynieść odznakę', x1 + 28, y0 + 78, 16, C.faint);
+    const tw = (w1 - 56 - 2 * 12) / 3, th = 76;
+    v.cards.forEach((c, i) => {
+        const x = x1 + 28 + (i % 3) * (tw + 12), y = y0 + 98 + Math.floor(i / 3) * (th + 10), col = RARITY()[c.rarity];
+        cv.roundRect(x, y, tw, th, 16, c.have ? alpha(col, 0.18) : C.raised);
+        text(cv, c.have ? c.name : '?', x + tw / 2, y + th / 2 + 7, c.have ? 17 : 26, c.have ? C.text : C.faint, 'center', 'bold');
+    });
+}
+
+/* ---------- Osiągnięcia ---------- */
+function achievements(cv, t, m) {
+    const list = m.ach || [], got = list.filter((a) => a.got).length, per = 12, pages = Math.max(1, Math.ceil(list.length / per)), page = clamp(m.achPage || 0, 0, pages - 1);
+    card(cv, M, TOP, W - 2 * M, H);
+    title(cv, 'Osiągnięcia', M + 28, TOP + 48);
+    text(cv, got + ' z ' + list.length + '   ·   strona ' + (page + 1) + ' z ' + pages, W - M - 28, TOP + 48, 18, C.sub, 'right', 'bold');
+    const cw = (W - 2 * M - 56 - 2 * 16) / 3, R = RARITY();
+    list.slice(page * per, page * per + per).forEach((a, i) => {
+        const x = M + 28 + (i % 3) * (cw + 16), y = TOP + 72 + Math.floor(i / 3) * 92, secret = a.hidden && !a.got;
+        cv.roundRect(x, y, cw, 80, 18, C.raised);
+        B.miniBadge(cv, x + 42, y + 40, 28, a.got ? 1 : (a.f || 0), a.got ? R[a.rarity] : C.sub, look(), a.got);
+        text(cv, secret ? 'Ukryte' : a.name, x + 84, y + 36, 20, a.got ? C.text : C.sub, 'left', 'bold');
+        text(cv, fit(cv, secret ? 'Jeździj dalej, żeby je odkryć' : a.desc, cw - 104, 15), x + 84, y + 62, 15, C.sub);
+        if (!a.got && a.f > 0 && !secret) text(cv, Math.round(a.f * 100) + '%', x + cw - 18, y + 36, 16, M_LIGHT, 'right', 'bold');
+    });
+}
+
+/* ---------- Ranking ---------- */
+function ranking(cv, t, m) {
+    const rows = m.rank || [], by = m.sortBy === 'earned' ? 'earned' : 'season', y0 = TOP;
+    card(cv, M, y0, W - 2 * M, H);
+    title(cv, 'Ranking  ·  ' + (m.seasonName || 'ten miesiąc'), M + 28, y0 + 48);
+    text(cv, by === 'earned' ? 'według zarobionych' : 'według XP z sezonu', W - M - 28, y0 + 48, 17, C.faint, 'right');
+    const X = { xp: 1040, earned: 1290, streak: 1420, best: W - M - 28 };
+    [['XP sezonu', X.xp], ['Zarobione', X.earned], ['Seria', X.streak], ['Najlepsza', X.best]].forEach((h) => text(cv, h[0], h[1], y0 + 96, 16, C.faint, 'right', 'bold'));
+    rows.forEach((r, i) => {
+        const y = y0 + 116 + i * 66, me = r.id === m.me, ti = Math.max(0, Rl.TIERS.findIndex((x) => x.name === r.tier));
+        if (me) cv.roundRect(M + 12, y, W - 2 * M - 24, 62, 16, C.raised);
+        else if (i) hairline(cv, M + 28, y, W - 2 * M - 56);
+        text(cv, r.place, M + 50, y + 44, 34, i === 0 ? C.gold : C.sub, 'center', 'num');
+        B.rankBadge(cv, M + 112, y + 31, 24, { tier: ti, xp: 1, gate: [1, 1, 1], metal: METAL[ti], mark: r.tier[0], done: true, small: true }, look());
+        text(cv, r.name + (me ? '  (Ty)' : ''), M + 150, y + 28, 22, C.text, 'left', 'bold');
+        text(cv, r.tier + '  ·  poziom ' + r.level, M + 150, y + 52, 16, C.sub);
+        text(cv, thousands(r.season), X.xp, y + 41, 24, by === 'season' ? C.text : C.sub, 'right', 'bold');
+        text(cv, money(r.earned) + ' zł', X.earned, y + 41, 22, by === 'earned' ? C.text : C.sub, 'right', 'bold');
+        text(cv, r.streak + ' d', X.streak, y + 41, 20, C.sub, 'right');
+        text(cv, r.best, X.best, y + 41, 20, C.sub, 'right');
+    });
+    if (rows.length < 2) text(cv, 'Dodaj kierowcę przyciskiem Zmień kierowcę, żeby rywalizować', W / 2, y0 + H - 30, 18, C.faint, 'center');
+}
+
+/* ---------- moments as they happen ---------- */
+/** A moment on the centre screen: { text, points } when done, { text, live: 0..1 } while it goes on, { text } a note. */
+function toast(cv, cx, y, e, scale) {
+    const k = scale || 1, h = 64 * k, fs = 24 * k, pad = 26 * k, note = e.live === undefined && !isNum(e.points);
+    const tw = cv.textWidth(e.text, fs, { font: 'bold' }), right = note ? -24 * k : e.live !== undefined ? 150 * k : cv.textWidth('+' + Math.abs(e.points || 0), 28 * k, { font: 'num' }) + 20 * k;
+    const w = pad + 18 * k + tw + 24 * k + right + pad, x = cx - w / 2;
+    cv.roundRect(x, y, w, h, h / 2, C.raised);
+    cv.circle(x + pad + 7 * k, y + h / 2, 7 * k, M_LIGHT);
+    text(cv, e.text, x + pad + 26 * k, y + h / 2 + fs * 0.36, fs, C.text, 'left', 'bold');
+    if (e.live !== undefined) segs(cv, x + w - pad - 130 * k, y + h / 2 - 9 * k, 130 * k, 18 * k, 5, e.live, 'M', 5 * k);
+    else if (!note) text(cv, (e.points >= 0 ? '+' : '') + e.points, x + w - pad, y + h / 2 + 10 * k, 28 * k, M_LIGHT, 'right', 'num');
+    return w;
+}
+/**
+ * A moment on the cluster, in the style of BMW's own cluster texts (its "73.6 km / HYBRID ECO PRO"): an icon, the value in
+ * light grey with a smaller unit, the points in the cluster's eBOOST blue, a thin line broken near its left end, the
+ * name in grey capitals. A soft dark shade under it keeps it apart from whatever the cluster shows there (the map).
+ * cx: the centre, y: the value's baseline; e = { kind: coast | regen | stop | ev | launch, label, value, unit, points } or
+ * { kind, label, live: 0..1 }.
+ */
+const KOMBI = { text: '#e2e6ea', sub: '#a7aeb5', blue: '#4fb3ff', line: '#c7ccd1' };
+function kombiIcon(cv, kind, x, y, s, col) {
+    if (kind === 'regen') {
+        cv.quad([[x + s * 0.62, y], [x + s * 0.12, y + s * 0.58], [x + s * 0.48, y + s * 0.58], [x + s * 0.48, y + s * 0.58]], col);
+        cv.quad([[x + s * 0.52, y + s * 0.42], [x + s * 0.88, y + s * 0.42], [x + s * 0.38, y + s], [x + s * 0.38, y + s]], col);
+    } else if (kind === 'coast') {
+        cv.line(x, y + s * 0.62, x + s * 0.7, y + s * 0.62, s * 0.1, col); cv.line(x, y + s * 0.88, x + s * 0.5, y + s * 0.88, s * 0.1, col);
+        cv.line(x + s * 0.2, y + s * 0.3, x + s * 0.95, y + s * 0.3, s * 0.1, col);
+        cv.line(x + s * 0.95, y + s * 0.3, x + s * 0.72, y + s * 0.1, s * 0.1, col); cv.line(x + s * 0.95, y + s * 0.3, x + s * 0.72, y + s * 0.5, s * 0.1, col);
+    } else if (kind === 'ev') {
+        cv.roundRect(x + s * 0.2, y + s * 0.3, s * 0.6, s * 0.45, s * 0.1, col);
+        cv.line(x + s * 0.38, y + s * 0.05, x + s * 0.38, y + s * 0.3, s * 0.1, col); cv.line(x + s * 0.62, y + s * 0.05, x + s * 0.62, y + s * 0.3, s * 0.1, col);
+        cv.line(x + s * 0.5, y + s * 0.75, x + s * 0.5, y + s, s * 0.1, col);
+    } else {
+        cv.arc(x + s / 2, y + s / 2, s * 0.38, s * 0.48, 0, 360, col);
+        cv.line(x + s * 0.3, y + s * 0.52, x + s * 0.45, y + s * 0.67, s * 0.1, col); cv.line(x + s * 0.45, y + s * 0.67, x + s * 0.72, y + s * 0.36, s * 0.1, col);
+    }
+}
+/**
+ * The cluster's indicator: what goes on now and for how long, not the game's points (those stay in the app). Every kind
+ * has the same shape and size: an icon, the name in grey capitals and the value on the right (light grey, a smaller
+ * unit), and under them six segments in BMW M's colours (light blue to M red), as the progress bars in the app:
+ * coasting fills them with its time (full at 30 s), recuperation with the needle (all six: full recuperation).
+ * Centred on cx, y the line's baseline; a soft shade under it. e = { kind, label, value, unit, f: 0..1 } (the old
+ * { live } and { sec } forms still read).
+ */
+function kombiToast(cv, cx, y, e, k0) {
+    const k = k0 || 1, ic = 22 * k, ls = 18 * k, vs = 24 * k, us = 16 * k, gap = 10 * k, w = 284 * k;
+    const f = clamp(isNum(e.f) ? e.f : isNum(e.live) ? e.live : e.kind === 'coast' ? (isNum(e.sec) ? e.sec : Number(e.value) || 0) / 30 : 1, 0, 1);
+    const value = e.value !== undefined ? String(e.value) : isNum(e.live) ? String(Math.round(e.live * 100)) : '', unit = e.value !== undefined ? e.unit : isNum(e.live) ? '%' : '';
+    const name = String(e.label).toUpperCase(), x0 = cx - w / 2, by = y + 12 * k, bh = 7 * k;
+    for (let i = 0; i < 3; i++) {          // the shade: soft layers, no hard box
+        const g = (3 - i) * 8 * k;
+        cv.roundRect(x0 - 18 * k - g, y - 28 * k - g, w + 36 * k + 2 * g, 56 * k + 2 * g, 20 * k + g, alpha('#000000', 0.18));
+    }
+    kombiIcon(cv, e.kind, x0, y - ic + 2 * k, ic, KOMBI.sub);
+    text(cv, fit(cv, name, w - ic - gap - 90 * k, ls, 'bold'), x0 + ic + gap, y, ls, KOMBI.sub, 'left', 'bold');
+    const uw = unit ? cv.textWidth(unit, us, { font: 'label' }) + 4 * k : 0;
+    if (unit) text(cv, unit, x0 + w, y, us, KOMBI.sub, 'right', 'label');
+    if (value) text(cv, value, x0 + w - uw, y, vs, KOMBI.text, 'right', 'label');
+    segs(cv, x0, by, w, bh, 6, f, 'M', 5 * k);
+    return w;
+}
+
+const PAGES = [home, trip, tiers, challenges, backpack, achievements, ranking];
+function draw(i, cv, t, m) {
+    cv.fillRect(0, 0, W, 520, C.bg);
+    (PAGES[clamp(i | 0, 0, PAGES.length - 1)])(cv, t, m);
+    G.frame(cv, Object.assign({}, t, { bg: C.bg, sel: M_LIGHT, selText: C.text, dim: C.sub }), TABS, i, [m.parked === false && { text: 'W TRASIE', color: C.warn }]);
+    if (m.toast) toast(cv, W / 2, 520 - 96, m.toast);
+}
+
+module.exports = { TABS, draw, PAGES, COLORS: C, PALETTES, setPalette, toast, kombiToast, mAt, M_RAMP, METAL, look, segs, card, text };

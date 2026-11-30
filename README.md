@@ -1,0 +1,65 @@
+# Eco Quest (`szs_ecoquest`)
+
+Gra w ekologiczną jazdę na iDrive 7 (MGU) dla hybryd plug-in, pisana pod X5 xDrive45e (G05). Punkty dostajesz za płynne
+hamowanie, łagodne ruszanie, żeglowanie i km na prądzie. Do tego rangi z progami, wyzwania dzienne i tygodniowe, seria
+z mnożnikiem, plecak z przedmiotami, kolekcja, 34 osiągnięcia, ranking kierowców i kwota, ile zaoszczędziłeś.
+Zasady gry: [ZASADY.md](ZASADY.md).
+
+![Start](docs/1-start.png)
+
+Na zegarach pojawia się mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
+
+![Zegary](docs/kombi-indicators.png)
+
+## Jak działa
+
+- **Trasa** (`session.js`, `trip.js`): zaczyna się od 3 km/h, kończy w P albo po 90 s postoju. Zdarzenia i ocena są
+  liczone w tle z prędkości, przyspieszenia, obrotów i wskazówki eDRIVE/CHARGE. Co 30 s trasa jest zapisywana na
+  dysku, więc po odcięciu zasilania zostanie policzona przy następnym starcie.
+- **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
+  kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
+  odkładany jako `.bad`).
+- **Ekran centralny** (`pages.js`): 7 stron. Przyciski **Użyj**, **Dalej**, **Zmień kierowcę** i **Sortuj** działają
+  tylko na postoju.
+- **Zegary** (`kombi.js`): jedna warstwa obrazu przez usługę **cluster-render** (cel `panel`, klasa `content`, nigdy
+  na wyłączność). Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
+
+Ustawienia: liczba kierowców, wskaźnik na zegarach (wł./wył.), pozycja wskaźnika, ceny paliwa i prądu, spalanie bez
+prądu i zużycie prądu (do kwoty „Zarobione”). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
+
+## Status: niesprawdzone na aucie
+
+- **Pozycja wskaźnika na zegarach** jest dobrana ze zdjęcia zegarów (`config.js` → `kombi`). Na aucie trzeba ją
+  sprawdzić i w razie potrzeby przesunąć ustawieniem **Pozycja na zegarach** albo poprawić `x`/`y` w configu.
+- **Sygnały hybrydy** (`Efficiencytainment2`) mają nazwy pól z Cluster+, sprawdzone na G30 530e, a na X5 45e jeszcze
+  nie. Bez nich nie ma żeglowania, odzysku ani kick-down, a reszta gry działa.
+- **Profile ConnectedDrive:** kit ich nie zna, więc kierowców wybiera się w aplikacji.
+- **Moc odzysku przy pełnej wskazówce** (60 kW) to oszacowanie do liczenia kWh i kwoty.
+- **Wyświetlacz HUD:** jeszcze nie.
+
+W logu aplikacji (`szs_ecoquest.log` w folderze danych) co 5 minut jest linia `status:` z prędkością, wskazówką,
+biegiem i kierowcą, a przy każdej trasie `session: trip …`.
+
+## Instalacja (przez MGU Store, gdy będziesz gotów)
+
+1. Wrzuć ten folder jako **własne repozytorium na GitHubie**.
+2. W Store zainstaluj najpierw **cluster-render** z `robertnisipeanu/idrive-apps`.
+3. Store → Settings → **Add source** → `<twój-login>/<repo>` → zainstaluj **Eco Quest**.
+
+Nigdy nie zabijaj aplikacji ani MainApp ręcznie (3 awarie w ~30 s kasują wszystkie aplikacje). Aplikację, która się
+wysypała, usuń przez Store zamiast instalować ponownie.
+
+## Testy (na komputerze, bez auta)
+
+```bash
+node test/run.js
+```
+
+`test/szs_ecoquest/main_flow.test.js` uruchamia całą aplikację na atrapie sygnałów auta i atrapie usługi cluster-render.
+Podglądy ekranów są w `docs/`. Ikonę rysuje `node tools/make_icon.js apps/szs_ecoquest/icon.png`, a atlasy czcionki
+`tools/bake_fonts.py`.
+
+## Licencje
+
+Kod aplikacji i kit: MIT (`LICENSE`, `kit/LICENSE`). `cluster_render_client.js`: MPL-2.0 (Robert Nisipeanu), patrz
+`apps/szs_ecoquest/NOTICE`. Czcionka Manrope: SIL OFL 1.1.
