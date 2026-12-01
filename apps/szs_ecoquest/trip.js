@@ -4,7 +4,8 @@
  *
  *   const trip = createTrip(cfg, startMs);
  *   trip.feed(sample, tMs) -> [event, ...]   sample: { speed km/h, rpm, gLong g (+ speeding up), recup %, drive %,
- *                                            soc %, ambient C } (missing fields are null); events as they finish:
+ *                                            soc %, ambient C, eco: false outside ECO PRO } (missing fields
+ *                                            are null); events as they finish:
  *                                            { kind, points, text } (kind: smooth, stop, hardStop, slow, gentle,
  *                                            launch, hardLaunch, coast, kick, ev)
  *   trip.summary(endMs) -> { km, evKm, regenKwh, coastSec, driveSec, stops, smooth, hard, launches, gentle,
@@ -17,7 +18,7 @@
  * The rules (cfg.trip, config.js): a braking phase starts below brakeG with the car over 15 km/h and ends at a stop
  * (under 3 km/h) or when it stops braking; its peak deceleration rates it (smooth / normal / hard), a regen bonus when
  * the recuperation needle stayed high. A launch is from under 10 to over 50 km/h, rated by its peak acceleration.
- * Coasting is over 20 km/h with no drive power, little regen and no acceleration. Electric km are with the engine off.
+ * Coasting is over 20 km/h with no drive power, little regen and no acceleration, only in ECO PRO (eco not false). Electric km are with the engine off.
  * A kick (full power or over kickG) costs points, once per kickCooldownMs.
  */
 const isNum = (x) => typeof x === 'number' && isFinite(x);
@@ -95,8 +96,9 @@ function createTrip(cfg, startMs) {
                 else ev(out, 'launch', C.pts.launch, 'Ruszanie');
             }
         }
-        // coasting
-        const coasting = v > 20 && drive <= C.coastMaxDrive && recup <= C.coastMaxRecup && Math.abs(g) < C.coastMaxG;
+        // coasting: only in ECO PRO, where BMW's coasting works (elsewhere a lifted foot is engine braking or regen);
+        // eco left out (the mode not read) counts as ECO PRO
+        const coasting = v > 20 && x.eco !== false && drive <= C.coastMaxDrive && recup <= C.coastMaxRecup && Math.abs(g) < C.coastMaxG;
         if (coasting) { s.coast = s.coast || { sec: 0 }; s.coast.sec += dt; s.coastSec += dt; } else endCoast(out);
         s.cur = { coastSec: s.coast ? s.coast.sec : 0, recup, drive, ev: engineOff && v > 2, speed: v, t };
         // kicks: full power or a hard push, at most one a cooldown

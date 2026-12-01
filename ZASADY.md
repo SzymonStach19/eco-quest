@@ -15,7 +15,7 @@ osiągnięcia, wyzwania, nagrody), więc każdą można zmienić jedną linijką
 | Łagodne ruszanie | 0→50 km/h, maks. 0,18 g | +15 |
 | Ruszanie | 0,18–0,32 g | +5 |
 | Ostre ruszanie | ponad 0,32 g | −8 |
-| Toczenie się | ponad 20 km/h, bez mocy i hamowania, 3 s+ | +1 / s |
+| Toczenie się | tylko w ECO PRO, ponad 20 km/h, bez mocy i hamowania, 3 s+ | +1 / s |
 | Jazda na prądzie | silnik spalinowy wyłączony | +2 / 100 m |
 | Kick-down | pełna moc albo ponad 0,4 g | −5 (raz na 10 s) |
 
@@ -84,18 +84,24 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
 - **Duch:** porównanie z Twoją najlepszą trasą o podobnej długości (±15 %).
 - **Ranking:** do 5 graczy, domyślnie sortowany po XP z sezonu, z przełączeniem na zarobione w miesiącu. Liczbę kierowców
   ustawiasz w ustawieniach, a przycisk **Zmień kierowcę** przełącza, kto jedzie (tylko między trasami). Trasa liczy się
-  kierowcy, który ją zaczął. Docelowo profile ConnectedDrive, ale kit ich nie zna: do sprawdzenia w aucie.
+  kierowcy, który ją zaczął. Z ustawieniem **Kierowca wg profilu BMW** kierowcę wybiera zalogowany profil BMW: nowy
+  profil dostaje aktywnego kierowcę (jeśli nie ma jeszcze profilu) albo pierwszego wolnego, a kierowca bierze nazwę
+  profilu. **Zmień kierowcę** zapamiętuje wybór dla zalogowanego profilu. Zmiana profilu w trakcie trasy działa po trasie.
+- **Pasek poziomu w trakcie jazdy:** punkty trasy pokazują się na pasku od razu (z mnożnikiem serii), z dopiskiem
+  „w tym +N XP z tej trasy”. Na konto trafiają po trasie, razem z wyzwaniami i nagrodami.
 
 ## Zegary
 
-Na zegarach pojawia się mały wskaźnik, że coś się dzieje i jak długo, bez punktów gry. Zawsze ten sam kształt: ikona,
+Na HUD albo na zegarach pojawia się mały wskaźnik, że coś się dzieje i jak długo, bez punktów gry. Zawsze ten sam kształt: ikona,
 nazwa, wartość i pod spodem 6 segmentów w kolorach M.
 
-- **Żeglowanie:** od 3 s toczenia się bez napędu i odzysku, liczy sekundy; segmenty pełne po 30 s.
+- **Żeglowanie:** tylko w trybach ECO PRO (też HYBRID ECO PRO), od 3 s toczenia się bez napędu i odzysku, liczy sekundy;
+  segmenty pełne po 30 s. W SPORT, HYBRID, ELECTRIC i COMFORT puszczenie gazu to odzysk albo hamowanie silnikiem.
 - **Odzysk energii:** od 15 % na wskazówce CHARGE, pokazuje %; 6 segmentów = pełny odzysk.
 - **Na prądzie:** przez 4 s po każdym pełnym km na prądzie.
-- Po zakończeniu wskaźnik zostaje jeszcze 2 s. Wyłączysz go w ustawieniach (**Wskaźnik na zegarach**), a
-  **Pozycja na zegarach** przesuwa go w górę lub w dół.
+- Po zakończeniu wskaźnik zostaje jeszcze 2 s. Gdzie się pokazuje, wybierasz w ustawieniach (**Gdzie pokazywać
+  wskaźnik**: HUD, Zegary, HUD i zegary, Nigdzie), a **Pozycja na zegarach** przesuwa go na zegarach w górę lub w dół.
+  Na zegarach widżet multimediów znika na czas wskaźnika; HUD nie powinien go ruszać (do sprawdzenia w aucie).
 
 ## Trasa
 

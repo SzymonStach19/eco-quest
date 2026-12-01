@@ -125,6 +125,7 @@ function home(cv, t, m) {
     text(cv, thousands(v.into) + ' / ' + thousands(v.need) + ' XP', r, y0 + 168, 22, C.text, 'right', 'bold');
     text(cv, v.atTop ? thousands(v.waiting) + ' XP czeka na próg' : 'jeszcze ' + thousands(v.need - v.into) + ' XP do poziomu ' + (v.level + 1), r, y0 + 200, 18, v.atTop ? C.gold : C.sub, 'right');
     segs(cv, M + 28, y0 + 240, cw - 56, 16, 20, v.atTop ? 1 : v.into / v.need, v.atTop ? C.gold : 'M');
+    if (v.liveXp > 0) text(cv, 'w tym +' + thousands(v.liveXp) + ' XP z tej trasy', M + 28, y0 + 284, 16, M_LIGHT);
     hairline(cv, M + 28, y0 + 300, cw - 56);
     text(cv, 'Seria', M + 28, y0 + 346, 19, C.sub);
     text(cv, v.streak.days + daysPl(v.streak.days), M + 28, y0 + 400, 40, C.text, 'left', 'num');

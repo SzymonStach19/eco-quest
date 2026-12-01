@@ -17,7 +17,9 @@ const SPEC = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
 const { Recorder } = require(path.join(KIT, 'record.js'));
 const themes = require(path.join(KIT, 'themes.js'));
 const I = { CDS: 'de.bmw.infotainment.vehicle.CDS', V2: 'de.bmw.infotainment.vehicle.Vehicle2', CDS2: 'de.bmw.infotainment.vehicle.CDS2',
-    VI: 'de.bmw.infrastructure.VehicleInformation', EFF2: 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2' };
+    VI: 'de.bmw.infrastructure.VehicleInformation', EFF2: 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2',
+    FES: 'de.bmw.infotainment.drivingexcitement.FES', SM: 'de.bmw.infotainment.personalization.SessionManager',
+    ACC: 'de.bmw.infotainment.personalization.UserAccount' };
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 async function until(fn, ms, what) {
     const end = Date.now() + (ms || 3000);
@@ -27,7 +29,7 @@ async function until(fn, ms, what) {
 
 async function start() {
     const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '.sock');
-    const msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
+    const watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
     const fake = createFake(sock, (m) => msgs.push(m), null, { lingerMs: 100 });
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
@@ -36,7 +38,7 @@ async function start() {
     const drawn = [];
     const ctx = {
         settings, log, dataDir, spec: SPEC,
-        signals: { watch: (iface, inst, h) => { (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
+        signals: { watch: (iface, inst, h) => { watched.push(iface + '@' + inst); (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
         ui: { isVisible: () => true, onVisible: () => {}, onClick: (n, fn) => { clicks[n] = fn; }, image: () => Promise.resolve(), open: () => Promise.resolve() },
         loop: () => {}, theme: () => themes.theme('m_tricolour'),
         canvas: (w, h) => {
@@ -68,11 +70,11 @@ async function start() {
     const timer = setInterval(() => {
         if (car.kmh === null) return;
         feed(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 0 });
-        feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: car.recup ? 0 : 20, displayActualValuePowerRelativeRecuperation: car.recup });
+        feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: car.recup || car.coast ? 0 : 20, displayActualValuePowerRelativeRecuperation: car.recup });
         feed(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round(((car.recup ? -0.1 : 0) * 9.80665 + 65) / 0.002) });
         feed(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(car.kmh / 0.015625) });
     }, 50);
-    return { msgs, lines, clicks, settings, drawn, dataDir, feed, car, fake,
+    return { watched, msgs, lines, clicks, settings, drawn, dataDir, feed, car, fake,
         stop: () => new Promise((res) => { clearInterval(timer); process.emit('exit'); fake.close(res); }) };
 }
 /** The indicator layer's visibility as the service last heard it (its layer message, then each set). */
@@ -80,7 +82,7 @@ const visibleNow = (msgs) => { const v = msgs.filter((m) => (m.op === 'layer' ||
 const layerOps = (msgs) => msgs.filter((m) => m.op === 'layer' || m.op === 'set');
 
 module.exports = [
-    ['main: starts, drives, shows the indicator on the cluster, ends the trip in P, switches drivers', async () => {
+    ['main: starts, drives, shows the indicator on the HUD, ends the trip in P, switches drivers', async () => {
         const r = await start();
         try {
             await until(() => r.drawn.length > 10, 2000, 'the Start page');
@@ -98,7 +100,7 @@ module.exports = [
             }
             assert.ok(r.msgs.some((m) => m.op === 'frame'), 'its pixels went');
             const layer = r.msgs.filter((m) => m.op === 'layer')[0];
-            assert.strictEqual(layer.target, 'panel'); assert.strictEqual(layer.kind, 'image');
+            assert.strictEqual(layer.target, 'hud', 'the HUD by default'); assert.strictEqual(layer.kind, 'image');
             r.car.recup = 0;
             await until(() => visibleNow(r.msgs) === false, 5000, 'the indicator hidden');
             r.car.kmh = 0;
@@ -113,4 +115,29 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
+    ['main: the BMW profile picks the driver; outside ECO PRO no coasting reaches the cluster', async () => {
+        const r = await start();
+        try {
+            await until(() => r.drawn.length > 10, 2000, 'the Start page');
+            r.settings.set('drivers', 2);
+            r.feed(I.SM, 'currentUserAccountReference', 'profileA');
+            r.feed(I.SM, 'currentUserAccountReference', { currentUserAccountReference: 'profileB' });
+            await until(() => r.lines.some((l) => /driver p2 for BMW profile profileB/.test(l)), 2000, 'p2 for profile B');
+            assert.ok(r.watched.indexOf(I.ACC + '@profileB') >= 0, 'the profile name asked for: ' + r.watched.join(','));
+            r.feed(I.ACC, 'name', { name: 'Ola' });
+            await until(() => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).players.some((p) => p.name === 'Ola'), 2000, 'p2 called Ola');
+            r.feed(I.SM, 'currentUserAccountReference', 'profileA');
+            await until(() => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).active === 'p1', 2000, 'p1 back for profile A');
+            r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 });
+            await until(() => r.lines.some((l) => /driving mode: PHEV_SPORT_PLUS \(no coasting\)/.test(l)), 2000, 'the mode logged');
+            r.car.kmh = 60; r.car.recup = 0;
+            r.car.coast = true;
+            await wait(cfgCoastWait());
+            assert.ok(!r.lines.some((l) => /cluster: coast/.test(l)), 'no coasting in SPORT+');
+            r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 18 });
+            await until(() => r.lines.some((l) => /cluster: coast/.test(l)), cfgCoastWait() + 2000, 'coasting in HYBRID ECO PRO');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { await r.stop(); }
+    }],
 ];
+function cfgCoastWait() { return (require('../../apps/szs_ecoquest/config').kombi.coastMinSec + 1) * 1000; }

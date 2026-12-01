@@ -7,7 +7,7 @@ Zasady gry: [ZASADY.md](ZASADY.md).
 
 ![Start](docs/1-start.png)
 
-Na zegarach pojawia się mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
+Na HUD (domyślnie) albo na zegarach pojawia się mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
 
 ![Zegary](docs/kombi-indicators.png)
 
@@ -21,10 +21,12 @@ Na zegarach pojawia się mały wskaźnik żeglowania, odzysku energii i km na pr
   odkładany jako `.bad`).
 - **Ekran centralny** (`pages.js`): 7 stron. Przyciski **Użyj**, **Dalej**, **Zmień kierowcę** i **Sortuj** działają
   tylko na postoju.
-- **Zegary** (`kombi.js`): jedna warstwa obrazu przez usługę **cluster-render** (cel `panel`, klasa `content`, nigdy
-  na wyłączność). Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
+- **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
+  `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
+  HUD i zegary, Nigdzie. Na zegarach widżet multimediów znika, gdy wskaźnik jest widoczny (robią tak same zegary przy
+  `panel`), dlatego domyślny jest HUD. Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
 
-Ustawienia: liczba kierowców, wskaźnik na zegarach (wł./wył.), pozycja wskaźnika, ceny paliwa i prądu, spalanie bez
+Ustawienia: liczba kierowców, kierowca wg profilu BMW, gdzie pokazywać wskaźnik, pozycja na zegarach, ceny paliwa i prądu, spalanie bez
 prądu i zużycie prądu (do kwoty „Zarobione”). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 
 ## Status: niesprawdzone na aucie
@@ -33,9 +35,15 @@ prądu i zużycie prądu (do kwoty „Zarobione”). Wszystkie liczby gry są w 
   sprawdzić i w razie potrzeby przesunąć ustawieniem **Pozycja na zegarach** albo poprawić `x`/`y` w configu.
 - **Sygnały hybrydy** (`Efficiencytainment2`) mają nazwy pól z Cluster+, sprawdzone na G30 530e, a na X5 45e jeszcze
   nie. Bez nich nie ma żeglowania, odzysku ani kick-down, a reszta gry działa.
-- **Profile ConnectedDrive:** kit ich nie zna, więc kierowców wybiera się w aplikacji.
+- **Profile BMW:** aplikacja czyta zalogowany profil (`personalization.SessionManager`) i jego nazwę
+  (`personalization.UserAccount`), tak jak aplikacja Waze na zegarach. Odczyt nazwy nie jest jeszcze sprawdzony na aucie
+  (w logu: `profiles: …`).
+- **Tryb jazdy** (`FES.statusFESVehicleDynamicSwitchHMI`): żeglowanie liczy się tylko w ECO PRO; bez tego sygnału w
+  każdym trybie.
+- **Widżet multimediów na zegarach** znika, gdy wskaźnik jest widoczny, i wraca ok. 3 s po nim: tak robią same zegary,
+  gdy usługa cluster-render coś pokazuje (README cluster-render).
 - **Moc odzysku przy pełnej wskazówce** (60 kW) to oszacowanie do liczenia kWh i kwoty.
-- **Wyświetlacz HUD:** jeszcze nie.
+- **Wyświetlacz HUD:** pozycja wskaźnika na HUD (`config.js` → `hud`) i jego czytelność do sprawdzenia na aucie.
 
 W logu aplikacji (`szs_ecoquest.log` w folderze danych) co 5 minut jest linia `status:` z prędkością, wskazówką,
 biegiem i kierowcą, a przy każdej trasie `session: trip …`.

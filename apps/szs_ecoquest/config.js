@@ -55,6 +55,9 @@ module.exports = Object.freeze({
         hz: 5,                  // redraws a second at most
     },
     // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
+    // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where
+    // it sits on the X5's HUD, to be checked on the car
+    hud: { klass: 'content', z: 92, x: 160, y: 300, w: 480, h: 96, baseline: 58, scale: 1.0 },
     scaling: {
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
         batteryTemp: { factor: 1, offset: -50, invalid: 255 },

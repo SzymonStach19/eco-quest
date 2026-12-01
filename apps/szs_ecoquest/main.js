@@ -16,10 +16,16 @@ const H = require('./hybrid');
 const Pg = require('./progress');
 const { createStore } = require('./store');
 const { createSession } = require('./session');
-const { createKombiOut } = require('./kombi');
+const { createKombiOut, placesOf } = require('./kombi');
+const { createProfiles } = require('./profiles');
 const { ClusterRender } = require('./cluster_render_client');
 
 const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2', ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES';
+// the head unit's signed-in driver profile (read only), the interface and its instance as the Waze cluster app reads it
+const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
+// a profile's own record (its instance: the account reference SessionManager names): the driver takes its name
+const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
 const ITEMS = ['shield', 'reroll', 'double', 'boost'];
 const PAGE = { start: 0, trip: 1, backpack: 4, ach: 5, ranking: 6 };
@@ -68,12 +74,20 @@ mgu.run({
             });
             ss.recover(Date.now());
 
-            const vals = { recup: null, drive: null, needleAt: null, soc: null, ambient: null };
+            const vals = { recup: null, drive: null, needleAt: null, soc: null, ambient: null, mode: null };
             const scAmbient = (raw) => { const c = cfg.scaling.ambient; return isNum(raw) && raw !== c.invalid ? raw * c.factor + c.offset : null; };
             const extra = {
                 [EFF2]: {
                     statusPowerRelativHybrid: guard('needle', (x) => { const n = H.decodeNeedle(x); if (n) { vals.drive = n.drive; vals.recup = n.recup; vals.needleAt = Date.now(); } }),
                     statusChargeOfBatteryHybrid: guard('hv charge', (x) => { const s = H.decodeSoc(x); if (s !== null) vals.soc = s; }),
+                },
+                [FES]: {
+                    statusFESVehicleDynamicSwitchHMI: guard('driving mode', (x) => {
+                        const m = H.decodeDriveMode(x);
+                        if (m && (!vals.mode || vals.mode.name !== m.name)) log.info('driving mode: ' + m.name + (m.eco ? '' : ' (no coasting)'));
+                        else if (!m && x) log.info('driving mode not read: ' + JSON.stringify(x).slice(0, 200));
+                        vals.mode = m;
+                    }),
                 },
                 [ENV]: { ExteriorTemperature: guard('outside temperature', (x) => { const a = scAmbient(x && x.temperatureExterior); if (a !== null) vals.ambient = a; }) },
             };
@@ -85,9 +99,38 @@ mgu.run({
                 stage = d.stage; speed = isNum(d.speed) ? d.speed : speed; sampleAt = now;
                 const wasTrip = !!ss.trip();
                 ss.sample({ speed: d.speed, rpm: d.rpm, gLong: d.gLong, recup: fresh ? vals.recup : null, drive: fresh ? vals.drive : null,
-                    ambient: vals.ambient, stage: d.stage }, now);
+                    ambient: vals.ambient, stage: d.stage, eco: vals.mode ? vals.mode.eco : undefined }, now);
                 if (!!ss.trip() !== wasTrip) changed();
             }));
+
+            /* ---------- the BMW driver profile picks the driver ---------- */
+            const pr = createProfiles({ store, drivers, log });
+            const syncOn = () => get('profileSync') !== false;
+            const told = (r) => { if (r) { say({ text: 'Jedzie: ' + r.name + (r.linked ? '' : ' (dodaj kierowcę w ustawieniach)') }, 5000); changed(); } };
+            let profileShape = false;
+            const named = {};
+            /** The profile's name, read once per profile (the driver linked to it takes it). */
+            function readName(profile) {
+                if (!profile || named[profile]) return;
+                named[profile] = true;
+                const onName = guard('profile name', (v) => {
+                    log.info('profiles: name of ' + profile + ' ' + JSON.stringify(v).slice(0, 120));
+                    if (syncOn() && pr.named(profile, v)) changed();
+                });
+                ctx.signals.watch(ACCOUNT, profile, { name: onName, firstName: onName }, log).then(guard('profile name watch', (s) => {
+                    if (s.error) log.warn('profiles: UserAccount ' + profile + ': ' + s.error);
+                }), (e) => log.warn('profiles: UserAccount: ' + e));
+            }
+            const onProfile = guard('profile', (v) => {
+                if (!profileShape) { profileShape = true; log.info('profiles: first value ' + JSON.stringify(v).slice(0, 200)); }
+                if (!syncOn()) return;
+                told(pr.seen(v, !!ss.trip()));
+                readName(pr.current());
+            });
+            ctx.signals.watch(SESSION, SESSION, { currentUserAccountReference: onProfile }, log, { pollMs: 30000 }).then(guard('profile watch', (s) => {
+                log.info('profiles: SessionManager ' + (s.error ? 'error: ' + s.error : 'subscribed'));
+                if (s.proxy) ctx.signals.on(s.proxy, 'currentUserOnChange', onProfile, log).catch((e) => log.warn('profiles: currentUserOnChange: ' + e));
+            }), (e) => log.warn('profiles: ' + e));
 
             /* ---------- the cluster ---------- */
             const kombi = createKombiOut({ ClusterRender, Canvas, draw: P.kombiToast, socketPath: process.env.ECOQUEST_CR_SOCKET || undefined, cfg, log, guard });
@@ -95,8 +138,8 @@ mgu.run({
             let kombiWas = '';
             setInterval(guard('kombi', () => {
                 const now = Date.now();
-                const e = get('kombiOn') === false ? null : ss.indicator(now);
-                if (e) kombi.show(e); else kombi.hide();
+                const where = placesOf(get('kombiWhere')), e = where.panel || where.hud ? ss.indicator(now) : null;
+                if (e) kombi.show(e, where); else kombi.hide();
                 const k = e ? e.kind : '';
                 if (k !== kombiWas) { kombiWas = k; if (k) log.info('cluster: ' + k); }
             }), Math.round(1000 / cfg.kombi.hz));
@@ -104,13 +147,14 @@ mgu.run({
             /* ---------- the centre screen ---------- */
             const standing = () => !ss.moving() && !(isNum(speed) && speed >= cfg.trips.startKmh);
             function model() {
-                const now = Date.now(), me = ss.trip() ? ss.driver() : store.active(), st = store.load(me), v = Pg.view(st, cfg, now);
+                const now = Date.now(), me = ss.trip() ? ss.driver() : store.active(), st = store.load(me), live = ss.live(now);
+                const v = live ? Pg.liveView(st, live, cfg, now) : Pg.view(st, cfg, now);   // the bar moves while driving
                 const list = drivers().map((p) => store.load(p.id));
                 const d = new Date(now);
                 if (ui0.toast && now >= ui0.toastUntil) ui0.toast = null;
                 return {
                     v, me, parked: standing(), item: ui0.item, achPage: ui0.achPage, sortBy: ui0.sortBy, toast: ui0.toast,
-                    trip: { live: ss.live(now), last: st.history[0] ? Object.assign({ score: st.history[0].score, points: st.history[0].xp }, st.history[0]) : null, events: ss.events() },
+                    trip: { live, last: st.history[0] ? Object.assign({ score: st.history[0].score, points: st.history[0].xp }, st.history[0]) : null, events: ss.events() },
                     rank: Pg.ranking(list, cfg, now, ui0.sortBy), seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
                 };
@@ -149,7 +193,8 @@ mgu.run({
                 if (list.length < 2) { say({ text: 'Ustaw liczbę kierowców w ustawieniach' }); return; }
                 const i = list.findIndex((p) => p.id === store.active()), next = list[(i + 1) % list.length];
                 store.setActive(next.id);
-                say({ text: 'Jedzie: ' + next.name });
+                if (syncOn()) { pr.manual(next.id); if (pr.current()) { named[pr.current()] = false; readName(pr.current()); } }
+                say({ text: 'Jedzie: ' + next.name + (syncOn() && pr.current() ? ' (zapamiętane dla profilu BMW)' : '') });
                 log.info('driver: ' + next.id);
             });
             button('BTN_SORT', () => {
@@ -163,6 +208,7 @@ mgu.run({
             if (ui.onFocus) ui.onFocus(guard('focus', (name, on) => { if (name === 'MAIN' && on) changed(); }));
             settings.onChange(guard('settings', (key) => {
                 if (key === 'drivers') drivers();
+                if (key === 'profileSync' && syncOn() && !ss.trip() && pr.current()) told(pr.recheck());
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 changed();
             }));
@@ -174,12 +220,13 @@ mgu.run({
                 if (!d.demo) { stage = d.stage; ss.stage(d.stage); }
                 ss.tick(now);
                 if (had && !ss.trip()) changed();
+                if (!ss.trip() && syncOn()) told(pr.settle());
                 if (now - statsAt >= cfg.statsLogMs || now < statsAt) {
                     statsAt = now;
                     const live = ss.live(now);
                     log.info('status: ' + (live ? 'trip ' + live.km.toFixed(1) + ' km, ' + live.points + ' pts' : 'no trip') + ', speed ' + (isNum(speed) ? speed.toFixed(0) : '-') +
                         ', last sample ' + (sampleAt ? Math.round((now - sampleAt) / 1000) + ' s ago' : 'never') + ', needle ' + (isNum(vals.needleAt) ? 'drive ' + vals.drive + ' recup ' + vals.recup : 'none') +
-                        ', stage ' + (stage || '-') + ', driver ' + store.active());
+                        ', stage ' + (stage || '-') + ', driver ' + store.active() + ', mode ' + (vals.mode ? vals.mode.name : '-') + ', profile ' + (pr.current() || '-'));
                 }
             }), 1000);
             process.on('exit', () => {
@@ -187,7 +234,7 @@ mgu.run({
                 try { kombi.close(); } catch (e) { /* exiting */ }
             });
             changed();
-            log.info('started: Eco Quest ' + ((ctx.spec && ctx.spec.version) || '?') + ', drivers ' + drivers().length + ', active ' + store.active() + ', cluster indicator ' + (get('kombiOn') === false ? 'off' : 'on'));
+            log.info('started: Eco Quest ' + ((ctx.spec && ctx.spec.version) || '?') + ', drivers ' + drivers().length + ', active ' + store.active() + ', indicator on ' + (get('kombiWhere') || 'hud'));
         } catch (e) {
             log.error('start: ' + (e && e.stack || e));
         }

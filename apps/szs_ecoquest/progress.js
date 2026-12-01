@@ -10,6 +10,9 @@
  *   useItem(state, item, nowMs, opts)                 a backpack item used (double, boost, reroll: opts.index) -> true
  *   earnedOf(trip, cfg, prices)                       what a trip saved, PLN (the live page shows it while driving)
  *   view(state, cfg, nowMs)                           what the pages show: level, tier, gate, waiting XP, multiplier, ...
+ *   liveView(state, live, cfg, nowMs)                 the same with the trip under way's points as XP already (the
+ *                                                     streak multiplier, a "double" item), liveXp: those XP; the state
+ *                                                     itself is not touched. Challenges and rewards come at the end.
  *   ranking(states, cfg, nowMs, by)                   the players side by side, sorted by season XP (by 'earned': this
  *                                                     month's earnings)
  *
@@ -251,4 +254,13 @@ function ranking(states, cfg, now, by) {
     return rows.sort((a, b) => b[key] - a[key] || b.level - a.level || (a.id < b.id ? -1 : 1)).map((r, i) => Object.assign(r, { place: i + 1 }));
 }
 
-module.exports = { earnedOf, ranking, useItem, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };
+function liveView(s, live, cfg, now) {
+    if (!live || !isNum(live.points)) return view(s, cfg, now);
+    const c = JSON.parse(JSON.stringify(s));
+    repair(c, cfg);
+    const gain = Math.max(0, Math.round(live.points * multiplier(c, cfg, now) * (c.double ? 2 : 1)));
+    c.xp += gain;
+    return Object.assign(view(c, cfg, now), { liveXp: gain });
+}
+
+module.exports = { earnedOf, liveView, ranking, useItem, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };

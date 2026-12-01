@@ -1,6 +1,6 @@
 'use strict';
 /**
- * kombi.js - the indicator on the instrument cluster: what goes on now and for how long (coasting, recuperation, a
+ * kombi.js - the indicator on the instrument cluster or the head-up display: what goes on now and for how long (coasting, recuperation, a
  * stretch on electricity), never the game's points. Node 8, never throws out.
  *
  *   const ind = createIndicator(cfg)
@@ -10,8 +10,11 @@
  *   keyOf(e)           -> a short text that changes only when the drawing would (redraw only then)
  *
  *   const out = createKombiOut({ ClusterRender, Canvas, draw, socketPath, cfg, log, guard })
- *   out.show(e) / out.hide() / out.close()   one image layer on cluster-render's `panel` target; draw(cv, cx, y, e, k)
- *                                            is pages.kombiToast
+ *   out.show(e, places) / out.hide() / out.close()   places = placesOf(setting "kombiWhere": hud | panel | both | off):
+ *                                            an image layer on cluster-render's `panel` (the cluster, cfg.kombi) and/or
+ *                                            `hud` (the head-up display, cfg.hud) target, both on one connection;
+ *                                            draw(cv, cx, y, e, k) is pages.kombiToast (its dark shadow is see-through
+ *                                            on the HUD, which shows no black)
  *
  * The rules (cfg.kombi): coasting shows once it lasted coastMinSec, counting the seconds; recuperation shows while the
  * needle is at regenMinPct or more, its % and the segments following the needle; each lasts holdMs more once it ends (with its final value). Coasting
@@ -49,49 +52,82 @@ function keyOf(e) {
     return e.kind + '|' + e.value + (e.unit || '') + '|' + Math.round((e.f || 0) * 6);
 }
 
+/** Where the indicator shows, from the setting "kombiWhere": { panel, hud }. */
+function placesOf(where) {
+    const w = where === undefined || where === null ? 'hud' : String(where);
+    return { panel: w === 'panel' || w === 'both', hud: w === 'hud' || w === 'both' };
+}
+
 function createKombiOut(o) {
-    const K = o.cfg.kombi, w = K.w, h = K.h;
-    let cr = null, ref = 0, cv = null, shown = false, lastKey = null, dy = 0;
+    const K = o.cfg.kombi, HUD = o.cfg.hud;
+    // one image layer per target, on one connection: panel (the cluster, over the gauges) and hud (the head-up display)
+    const L = {
+        panel: { g: K, ref: 0, cv: null, shown: false, key: null, dy: 0 },
+        hud: { g: HUD, ref: 0, cv: null, shown: false, key: null, dy: 0 },
+    };
+    let cr = null;
     const warn = (m) => { try { o.log.warn(m); } catch (e) { /* no log */ } };
-    function ensure() {
+    function conn() {
         if (cr) return true;
         try {
             cr = new o.ClusterRender(K.appName, o.socketPath);
             cr.on('refused', o.guard('kombi refused', (op, r, reason) => warn('kombi: cluster-render refused ' + op + ': ' + reason)));
             cr.on('layer', o.guard('kombi layer', (r, state, reason) => { if (state === 'error' || state === 'stalled') warn('kombi: layer ' + state + ' ' + (reason || '')); }));
-            ref = cr.image({ target: 'panel', klass: K.klass, z: K.z, x: K.x, y: K.y + dy, w, h, visible: false, exclusive: false, contend: false });
-            if (!ref) { warn('kombi: layer refused'); return false; }
             cr.connect();
-            cv = new o.Canvas(w, h);
             return true;
         } catch (e) { warn('kombi: ' + e); cr = null; return false; }
     }
+    function layer(t) {
+        const l = L[t];
+        if (l.ref) return l;
+        if (!conn()) return null;
+        try {
+            const g = l.g;
+            l.ref = cr.image({ target: t, klass: g.klass, z: g.z, x: g.x, y: g.y + l.dy, w: g.w, h: g.h, visible: false, exclusive: false, contend: false });
+            if (!l.ref) { warn('kombi: ' + t + ' layer refused'); return null; }
+            l.cv = new o.Canvas(g.w, g.h);
+            return l;
+        } catch (e) { warn('kombi: ' + t + ': ' + e); return null; }
+    }
+    function put(t, e) {
+        const l = layer(t);
+        if (!l) return false;
+        const key = keyOf(e);
+        if (key !== l.key) {
+            l.cv.d.fill(0);
+            o.draw(l.cv, l.g.w / 2, l.g.baseline, e, l.g.scale);
+            cr.pixels(l.ref, null, Buffer.from(l.cv.d.buffer, l.cv.d.byteOffset, l.cv.d.length));
+            l.key = key;
+        }
+        if (!l.shown) { cr.set(l.ref, { visible: true }); l.shown = true; }
+        return true;
+    }
+    function off(t) {
+        const l = L[t];
+        if (cr && l.ref && l.shown) cr.set(l.ref, { visible: false });
+        l.shown = false;
+    }
     return {
+        /** px moves the cluster's indicator up (-) or down (+); the HUD's stays where cfg.hud puts it */
         setOffset(px) {
-            dy = isNum(px) ? px : 0;
-            if (cr && ref) cr.set(ref, { y: K.y + dy });
+            L.panel.dy = isNum(px) ? px : 0;
+            if (cr && L.panel.ref) cr.set(L.panel.ref, { y: K.y + L.panel.dy });
         },
-        show(e) {
-            if (!e) return this.hide();
-            if (!ensure()) return false;
-            const key = keyOf(e);
-            if (key !== lastKey) {
-                cv.d.fill(0);
-                o.draw(cv, w / 2, K.baseline, e, K.scale);
-                cr.pixels(ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
-                lastKey = key;
-            }
-            if (!shown) { cr.set(ref, { visible: true }); shown = true; }
-            return true;
+        /** e on the places (placesOf); null hides it everywhere */
+        show(e, places) {
+            const p = places || { panel: true, hud: false };
+            let ok = true;
+            Object.keys(L).forEach((t) => { if (e && p[t]) ok = put(t, e) && ok; else off(t); });
+            return ok;
         },
-        hide() {
-            if (cr && ref && shown) cr.set(ref, { visible: false });
-            shown = false;
-            return true;
+        hide() { Object.keys(L).forEach(off); return true; },
+        shown: (t) => (t ? L[t].shown : L.panel.shown || L.hud.shown),
+        close() {
+            try { if (cr) cr.close(); } catch (e) { /* closing */ }
+            cr = null;
+            Object.keys(L).forEach((t) => Object.assign(L[t], { ref: 0, cv: null, shown: false, key: null }));
         },
-        shown: () => shown,
-        close() { try { if (cr) cr.close(); } catch (e) { /* closing */ } cr = null; ref = 0; shown = false; lastKey = null; },
     };
 }
 
-module.exports = { createIndicator, createKombiOut, keyOf };
+module.exports = { createIndicator, createKombiOut, keyOf, placesOf };

@@ -9,6 +9,9 @@
  *   decodeHvTemp(x, sc)  Efficiencytainment2.statusBatteryTemperature -> C (sc: main.js's scaling, key batteryTemp)
  *   decodeOpMode(x)      Efficiencytainment2.statusOperatingModeHybrid -> the raw mode number (not mapped yet)
  *   decodeErange(x, mi)  KombiIF.displayRangeElectricVehicle -> km (mi: the value comes in miles)
+ *   decodeDriveMode(x)   FES.statusFESVehicleDynamicSwitchHMI -> { name, eco } (the driving experience switch; eco: an
+ *                        ECO PRO mode, where BMW's coasting works, incl. HYBRID ECO PRO) or null. Names and wire
+ *                        numbers as the kit's ambient_config reads them.
  *   edriveRpm(v, d, cfg, now)  the rpm the tach shows for "eDRIVE on the tach": the needle's drive % on the tach's scale
  *                        while the engine is off and the needle is fresh, else the engine's own rpm
  */
@@ -63,6 +66,23 @@ function decodeErange(x, inMiles) {
     return inMiles ? r * KM_PER_MI : r;
 }
 
+// actualValueModeDrivingExperience: wire numbers -> names (a name may also come as it is)
+const MODES = {
+    1: 'SPORT_DYNAMIC', 2: 'SPORT_EXPERT', 3: 'SPORT_INDIVIDUAL', 4: 'COMFORT', 5: 'COMFORT_PLUS', 6: 'COMFORT_INDIVIDUAL',
+    7: 'ECO_PRO_EFFICIENT', 8: 'ECO_PRO_PLUS', 9: 'ECO_PRO_INDIVIDUAL', 10: 'ADAPTIVE', 15: 'PHEV_SPORT_STANDARD',
+    16: 'PHEV_SPORT_INDIVIDUAL', 17: 'PHEV_HYBRID_STANDARD', 18: 'PHEV_HYBRID_ECO', 19: 'PHEV_HYBRID_COMFORT',
+    20: 'PHEV_ELECTRIC_STANDARD', 21: 'PHEV_ELECTRIC_INDIVIDUAL', 23: 'PHEV_SPORT_PLUS', 28: 'BOOST',
+};
+
+function decodeDriveMode(x) {
+    const raw = x && typeof x === 'object' ? fieldOf(x, 'actualValueModeDrivingExperience') : x;
+    if (raw === undefined || raw === null || raw === '') return null;
+    const n = isNum(raw) ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : null;
+    const name = n !== null ? MODES[n] : String(raw).toUpperCase();
+    if (!name) return null;
+    return { name, eco: /ECO/.test(name) };
+}
+
 function edriveRpm(v, d, cfg, now) {
     const H = cfg.hybrid, rpm = isNum(d.rpm) ? d.rpm : null;
     if (!v.hybridTach) return rpm;
@@ -72,4 +92,4 @@ function edriveRpm(v, d, cfg, now) {
     return Math.max(0, Math.min(100, v.driveNeedle)) / 100 * cfg.tach.max;
 }
 
-module.exports = { decodeNeedle, decodeSoc, decodeHvTemp, decodeOpMode, decodeErange, edriveRpm, recordWith };
+module.exports = { decodeNeedle, decodeSoc, decodeHvTemp, decodeOpMode, decodeErange, decodeDriveMode, edriveRpm, recordWith };

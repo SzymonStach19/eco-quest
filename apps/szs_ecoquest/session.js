@@ -6,7 +6,7 @@
  *
  *   const ss = createSession({ cfg, store, fs, dir, log, prices: () => ({ fuelPrice, ... }), onEvent(e), onEnd(rep, sum, id) })
  *   ss.recover(nowMs)          a trip the power cut short (its last checkpoint) is counted: -> report or null
- *   ss.sample(x, tMs)          x: { speed km/h, rpm, gLong g, recup %, drive %, ambient C, stage 'P'|'R'|'N'|'D' }
+ *   ss.sample(x, tMs)          x: { speed km/h, rpm, gLong g, recup %, drive %, ambient C, stage 'P'|'R'|'N'|'D', eco }
  *   ss.tick(tMs)               the clock: ends a trip after cfg.trips.endParkedMs standing (at once standing in P), or
  *                              after as long with no data; writes the checkpoint every cfg.checkpointMs
  *   ss.stage(s)                the selector's position as it comes (P comes standing still, with no new sample)

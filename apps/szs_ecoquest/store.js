@@ -8,6 +8,9 @@
  *   const st = createStore(fs, dir, cfg, log)
  *   st.players() -> [{ id, name }], st.active() -> id, st.setActive(id), st.add(name) -> id (null at cfg.players.max)
  *   st.load(id) -> state (repaired), st.save(state), st.all() -> [state] (the ranking)
+ *   st.links() -> { <BMW profile id>: player id }, st.link(profileId, playerId) (null unlinks): the driver profiles
+ *                (profiles.js), kept in players.json
+ *   st.rename(id, name) -> true when the name changed (a BMW profile's name; 1..24 characters)
  */
 const path = require('path');
 const Pg = require('./progress');
@@ -35,6 +38,7 @@ function createStore(fs, dir, cfg, log) {
     reg.players = reg.players.filter((p) => p && /^p\d+$/.test(p.id)).slice(0, cfg.players.max);
     if (!reg.players.length) reg.players = [{ id: 'p1', name: NAMES[0] }];
     if (!reg.players.some((p) => p.id === reg.active)) reg.active = reg.players[0].id;
+    if (!reg.links || typeof reg.links !== 'object' || Array.isArray(reg.links)) reg.links = {};
     const cache = {};
 
     function load(id) {
@@ -63,6 +67,20 @@ function createStore(fs, dir, cfg, log) {
         save: (st) => writeJson('player_' + st.id + '.json', st),
         all: () => reg.players.map((p) => load(p.id)),
         saveRegistry: () => writeJson('players.json', reg),
+        links: () => Object.assign({}, reg.links),
+        rename(id, name) {
+            const p = reg.players.filter((x) => x.id === id)[0], n = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+            if (!p || !n || p.name === n) return false;
+            p.name = n;
+            if (cache[id]) cache[id].name = n;
+            writeJson('players.json', reg);
+            return true;
+        },
+        link(profile, id) {
+            if (typeof profile !== 'string' || !profile) return;
+            if (id === null) delete reg.links[profile]; else if (reg.players.some((p) => p.id === id)) reg.links[profile] = id; else return;
+            writeJson('players.json', reg);
+        },
     };
 }
 
