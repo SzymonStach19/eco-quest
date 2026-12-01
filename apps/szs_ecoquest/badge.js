@@ -10,6 +10,7 @@
  *                                       points when the badge is won. b = { tier, xp: 0..1, gate: [bool], metal, mark,
  *                                       done, small }
  *   SIZE[tier]                          a rank badge's size factor: higher ranks are bigger
+ *   reach(tier)                         how far the badge reaches past R (its points and frames), to keep it inside a card
  *   miniBadge(cv, cx, cy, R, f, col, look, done)   an achievement's badge: one ring of 10 tiles filling with f (0..1)
  *   tilesOf(view, tier)                 the tile counts of a rank for a progress view: { lit, total, xp, gate }
  *
@@ -55,6 +56,8 @@ const TIER_LOOK = [
     { xp: 18, frames: 1, points: 6 }, { xp: 24, frames: 1, points: 12 }, { xp: 30, frames: 2, points: 12 },
 ];
 const SIZE = [0.78, 0.86, 0.94, 1.02, 1.1, 1.2];
+/** How far a rank's badge reaches past its hexagon's radius R: its points (1.32 R) or frames (1.1 / 1.2 R). */
+const reach = (tier) => { const L = TIER_LOOK[Math.max(0, Math.min(TIER_LOOK.length - 1, tier | 0))]; return L.points ? 1.32 : L.frames ? 1 + 0.1 * (L.frames + 0) : 1; };
 /** A point of the star outside the hexagon: a triangle from radius r0 out to r1 at angle a (degrees). */
 function point(cv, cx, cy, r0, r1, a, wDeg, col) {
     const p = (r, d) => { const t = (d - 90) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
@@ -99,4 +102,4 @@ function tilesOf(v, tier) {
     return { xp, gate, lit: xpLit + gate.filter(Boolean).length, total };
 }
 
-module.exports = { rankBadge, miniBadge, tilesOf, onHex, SIZE, TIER_LOOK };
+module.exports = { rankBadge, miniBadge, tilesOf, onHex, SIZE, TIER_LOOK, reach };

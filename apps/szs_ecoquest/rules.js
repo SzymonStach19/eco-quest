@@ -97,7 +97,7 @@ const TIERS = [
 /** Each condition of a tier's gate with its progress: [{ text, now, goal, done }]. */
 const gateOf = (tier, s, today) => (tier.gate || []).map((c) => { const p = c.progress(s, today); return { text: c.text, now: p[0], goal: p[1], done: p[0] >= p[1] }; });
 /** Stars of the Legend tier: one every 5 levels past its start. */
-const starsOf = (tierIndex, level) => (tierIndex === TIERS.length - 1 ? Math.floor((level - TIERS[tierIndex].from) / 5) : 0);
+const starsOf = (tierIndex, level) => (tierIndex === TIERS.length - 1 ? Math.max(0, Math.floor((level - TIERS[tierIndex].from) / 5)) : 0);
 const gateMet = (tier, s, today) => gateOf(tier, s, today).every((c) => c.done);
 
 const A = (id, name, desc, rarity, check, hidden) => ({ id, name, desc, rarity, hidden: !!hidden, check });

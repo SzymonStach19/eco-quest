@@ -89,7 +89,9 @@ function pill(cv, s, x, y, c, align) {
     return w;
 }
 /** The badge of a rank as the view stands: won ranks full, the current one by its tiles, later ones dark. */
-function badgeFor(cv, cx, cy, R, v, i, small) {
+/** maxReach: the most the whole badge (points and frames too) may reach from its centre; R shrinks to keep inside. */
+function badgeFor(cv, cx, cy, R0, v, i, small, maxReach) {
+    const R = maxReach ? Math.min(R0, maxReach / B.reach(i)) : R0;
     const tr = Rl.TIERS[i], cur = i === v.tierIndex, done = i < v.tierIndex, tl = cur ? B.tilesOf(v, tr) : null;
     B.rankBadge(cv, cx, cy, R, { tier: i, xp: cur ? tl.xp : 0, gate: cur ? tl.gate : (tr.gate || [1, 1, 1]).map(() => done), metal: METAL[i],
         mark: tr.name[0], done, small }, look());
@@ -157,7 +159,7 @@ function home(cv, t, m) {
     title(cv, 'Odznaka rangi', x1 + 28, y0 + 48);
     const band = Rl.TIERS[v.tierIndex], top = band.to === Infinity ? null : band.to;
     text(cv, top ? 'poziom ' + v.level + ' z ' + top : 'poziom ' + v.level, x1 + cw - 28, y0 + 48, 20, C.sub, 'right', 'bold');
-    badgeFor(cv, x1 + cw / 2, y0 + 220, 120 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false);
+    badgeFor(cv, x1 + cw / 2, y0 + 212, 120 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false, 128);
     tierLine(cv, x1 + cw / 2, y0 + 372, v);
     levelSteps(cv, x1 + cw / 2, y0 + 392, v, band);
     // earned and today
@@ -229,10 +231,12 @@ function tiers(cv, t, m) {
     const v = m.v, y0 = TOP, top = 304;
     card(cv, M, y0, 440, top);
     const tl = B.tilesOf(v, Rl.TIERS[v.tierIndex]);
-    badgeFor(cv, M + 150, y0 + 160, 112 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false);
-    text(cv, v.tier, M + 300, y0 + 132, 28, METAL[v.tierIndex], 'left', 'bold');
-    text(cv, 'Poziom ' + v.level, M + 300, y0 + 166, 19, C.text);
-    text(cv, tl.lit + ' z ' + tl.total + ' kafelków', M + 300, y0 + 196, 17, C.sub);
+    // the badge left, the words right of it, kept inside the card's 28 px margin
+    badgeFor(cv, M + 138, y0 + 152, 104 * B.SIZE[v.tierIndex] / B.SIZE[2], v, v.tierIndex, false, 118);
+    const tx = M + 268, tw = 440 - 28 - 268, band = Rl.TIERS[v.tierIndex];
+    text(cv, fit(cv, v.tier, tw, 28, 'bold'), tx, y0 + 132, 28, METAL[v.tierIndex], 'left', 'bold');
+    text(cv, fit(cv, band.to === Infinity ? 'Poziom ' + v.level : 'Poziom ' + v.level + ' z ' + band.to, tw, 19), tx, y0 + 166, 19, C.text);
+    text(cv, fit(cv, tl.lit + ' z ' + tl.total + ' kafelków', tw, 17), tx, y0 + 196, 17, C.sub);
     const x1 = M + 440 + GAP, w1 = W - M - x1;
     card(cv, x1, y0, w1, top);
     if (!v.gate) {
