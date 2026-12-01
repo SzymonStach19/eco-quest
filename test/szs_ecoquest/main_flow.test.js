@@ -112,6 +112,10 @@ module.exports = [
             r.clicks.BTN_DRIVER();
             await until(() => r.lines.some((l) => /driver: p2/.test(l)), 2000, 'the second driver');
             assert.ok(JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).active === 'p2');
+            r.settings.set('reset', 'yes');
+            await until(() => r.lines.some((l) => /^reset: p/.test(l)), 2000, 'the reset');
+            assert.strictEqual(r.settings.get('reset'), 'no', 'the choice goes back to Nie');
+
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],

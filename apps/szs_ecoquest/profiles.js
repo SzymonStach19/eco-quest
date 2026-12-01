@@ -10,6 +10,8 @@
  *   pr.recheck()   -> the same for the profile signed in now (the setting was turned on again)
  *   pr.manual(id)  -> the driver picked with "Zmień kierowcę" belongs to the profile signed in now from then on
  *   pr.current()   -> the BMW profile signed in now, or null
+ *   pr.guest(profileId) -> the profile is BMW's Guest: it gets no driver of its own (a link it got is undone and the
+ *                    driver before it drives again) -> { id, name } when the driver changed, else null
  *   pr.named(profileId, v) -> the driver linked to that profile takes its name (UserAccount name / firstName as it
  *                    comes: a string or a record holding one); true when a name changed
  *
@@ -37,10 +39,11 @@ function createProfiles(o) {
     const store = o.store;
     const info = (m) => { try { if (o.log) o.log.info(m); } catch (e) { /* no log */ } };
     let cur = null, pending = false;
+    const guests = {}, auto = {};     // Guest profiles; a profile linked here by itself -> the driver before it
 
     function apply() {
         pending = false;
-        if (!cur) return null;
+        if (!cur || guests[cur]) return null;
         const list = o.drivers(), inPlay = (id) => list.some((p) => p.id === id), links = store.links();
         let id = links[cur];
         let linked = true;
@@ -48,7 +51,7 @@ function createProfiles(o) {
             const owned = {};
             Object.keys(links).forEach((k) => { if (k !== cur) owned[links[k]] = true; });
             const free = owned[store.active()] ? list.filter((p) => !owned[p.id])[0] : list.filter((p) => p.id === store.active())[0];
-            if (free) { id = free.id; store.link(cur, id); info('profiles: BMW profile ' + cur + ' is now ' + id); }
+            if (free) { auto[cur] = store.active(); id = free.id; store.link(cur, id); info('profiles: BMW profile ' + cur + ' is now ' + id); }
             else { id = store.active(); linked = false; info('profiles: BMW profile ' + cur + ' has no driver of its own (every driver is taken)'); }
         }
         if (id === store.active()) return null;
@@ -69,11 +72,25 @@ function createProfiles(o) {
         },
         settle: () => (pending ? apply() : null),
         recheck: () => apply(),
-        manual(id) { if (cur) { store.link(cur, id); info('profiles: BMW profile ' + cur + ' is now ' + id + ' (picked)'); } },
+        manual(id) { if (cur && !guests[cur]) { store.link(cur, id); info('profiles: BMW profile ' + cur + ' is now ' + id + ' (picked)'); } },
         current: () => cur,
+        guest(profile) {
+            if (!profile || guests[profile]) return null;
+            guests[profile] = true;
+            info('profiles: BMW profile ' + profile + ' is a guest: no driver of its own');
+            const was = auto[profile];
+            if (was === undefined || store.links()[profile] === undefined) return null;
+            store.link(profile, null);
+            delete auto[profile];
+            if (profile !== cur || was === store.active()) return null;
+            store.setActive(was);
+            const p = o.drivers().filter((x) => x.id === was)[0];
+            return { id: was, name: p ? p.name : was, linked: true };
+        },
+        isGuest: (profile) => !!guests[profile],
         named(profile, v) {
             const n = nameOf(v), id = store.links()[profile];
-            if (!n || !id) return false;
+            if (!n || !id || guests[profile]) return false;
             const ok = store.rename(id, n);
             if (ok) info('profiles: ' + id + ' is called after BMW profile ' + profile);
             return ok;
@@ -81,4 +98,10 @@ function createProfiles(o) {
     };
 }
 
-module.exports = { createProfiles, profileOf, nameOf };
+/** A Guest profile from UserAccount's type or name (BMW: GUEST / Gast; the name shown as Gość / Guest / Gast). */
+function guestOf(type, name) {
+    const t = typeof type === 'string' ? type : type && typeof type === 'object' ? JSON.stringify(type) : '';
+    return /GUEST|GAST/i.test(t) || /^(gość|gosc|guest|gast)$/i.test(String(name || '').trim());
+}
+
+module.exports = { createProfiles, profileOf, nameOf, guestOf };

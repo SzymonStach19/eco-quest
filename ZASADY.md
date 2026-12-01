@@ -25,14 +25,18 @@ każde mocne zdarzenie. Trasa krótsza niż 300 m się nie liczy.
 ## XP, seria, mnożnik
 
 - XP = punkty z trasy × mnożnik.
-- Mnożnik = seria (+5 % za dzień, maks. ×2) × booster tygodniowy (+25 %), jeśli działa.
-- Dzień serii: trasa 3 km+ z oceną 50+. Opuszczony dzień obcina serię o połowę zamiast ją zerować. Tarcza serii
-  ratuje jeden opuszczony dzień.
+- Mnożnik = seria (+5 % za dzień, maks. ×2).
+- Dzień serii: trasa 3 km+ z oceną 50+. Opuszczony dzień obcina serię o połowę zamiast ją zerować.
 
 ## Rangi i progi
 
 Na górnym poziomie rangi poziom stoi, a XP zbiera się jako „czekające”, dopóki nie spełnisz **wszystkich** warunków
 progu. Potem czekające XP wpada od razu.
+
+Odznaka rangi i poziom to jedno: zewnętrzny pierścień odznaki zapala się z poziomami rangi, a wewnętrzny z warunkami
+progu. Pod odznaką na stronie Start są kroki poziomów rangi (zrobione w kolorach M, obecny wypełnia się XP), na końcu
+próg jako ostatni krok (kłódka, a po spełnieniu warunków strzałka), wszystko wyśrodkowane; nad nimi ranga › następna
+ranga.
 
 | Ranga | Poziomy | Warunki przejścia | Nagroda |
 |---|---|---|---|
@@ -45,23 +49,13 @@ progu. Potem czekające XP wpada od razu.
 
 ## Wyzwania
 
-- **Dzienne:** 3 losowane z puli, każde +50 XP. Za wszystkie trzy jest bonus +50 XP i przedmiot (Zmiana wyzwania albo Podwójne XP).
-- **Tygodniowe:** 2 losowane, każde +200 XP i losowy przedmiot.
+- **Dzienne:** 3 losowane z puli, każde +50 XP. Za wszystkie trzy jest bonus +50 XP.
+- **Tygodniowe:** 2 losowane, każde +200 XP.
 - Losowanie jest stałe przez cały dzień albo tydzień i inne dla każdego gracza.
 
-## Nagrody i plecak
+## Nagrody
 
-Nagrody trafiają od razu do plecaka (bez skrzynek). Używasz ich na postoju przyciskiem **Użyj** na stronie Plecak
-(**Dalej** wybiera przedmiot).
-
-| Przedmiot | Skąd | Co robi |
-|---|---|---|
-| Tarcza serii | awans na nową rangę, tygodniowe (20 %) | ratuje serię przy jednym opuszczonym dniu (działa sama) |
-| Zmiana wyzwania | wszystkie dzienne (50 %), tygodniowe (30 %) | wymienia jedno niezrobione wyzwanie dzienne |
-| Podwójne XP | wszystkie dzienne (50 %), tygodniowe (30 %) | ×2 XP za następną trasę |
-| Booster tygodniowy | tygodniowe (20 %) | +25 % XP przez 7 dni |
-
-**Kolekcja:** trasa z oceną 85+ ma 25 % szansy na jedną z 12 odznak (3 epickie rzadsze). Duplikat daje 100 XP.
+Nagrody to XP (wyzwania) i motywy (awans na rangę). Bez plecaka, przedmiotów i kolekcji.
 Awans na rangę odblokowuje też motyw.
 
 ## Zarobione
@@ -72,11 +66,11 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
 - **Odzysk energii:** odzyskane kWh × cena prądu.
 - **Ustawienia:** cena paliwa 6,50 zł/l, prądu 1,00 zł/kWh, spalanie bazowe 9,5 l/100 km, zużycie 24 kWh/100 km.
 
-## Osiągnięcia (34)
+## Osiągnięcia (31)
 
 - **Zwykłe, rzadkie i epickie**, część ukryta, np. pierwsza trasa, 100 km na prądzie, 10 kWh odzysku, seria 7 i 30 dni,
-  wynik 90 i 100, „Zimowy wojownik”, „Nocny marek”, zarobione 10 / 100 / 500 zł, komplet kolekcji.
-- **Ukryte:** „Lekka stopa”, „Pobij samego siebie”, „Uratowany przez tarczę”.
+  wynik 90 i 100, „Zimowy wojownik”, „Nocny marek”, zarobione 10 / 100 / 500 zł.
+- **Ukryte:** „Lekka stopa”, „Pobij samego siebie”.
 
 ## Sezon, duch, ranking
 
@@ -87,6 +81,9 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
   kierowcy, który ją zaczął. Z ustawieniem **Kierowca wg profilu BMW** kierowcę wybiera zalogowany profil BMW: nowy
   profil dostaje aktywnego kierowcę (jeśli nie ma jeszcze profilu) albo pierwszego wolnego, a kierowca bierze nazwę
   profilu. **Zmień kierowcę** zapamiętuje wybór dla zalogowanego profilu. Zmiana profilu w trakcie trasy działa po trasie.
+  Profil Gościa nie dostaje własnego kierowcy: jeździ ten, kto jechał przed nim.
+- **Wyzeruj postęp kierowcy** (ustawienia): kierowca, który jedzie, zaczyna od nowa (nazwa i profil zostają). Nie w trakcie
+  trasy.
 - **Pasek poziomu w trakcie jazdy:** punkty trasy pokazują się na pasku od razu (z mnożnikiem serii), z dopiskiem
   „w tym +N XP z tej trasy”. Na konto trafiają po trasie, razem z wyzwaniami i nagrodami.
 
@@ -110,5 +107,5 @@ zapisuje trasę na dysku, więc po odcięciu zasilania zostanie policzona przy n
 
 ## Bezpieczeństwo
 
-W czasie jazdy punkty liczą się w tle. Przyciski (Użyj, Dalej, Zmień kierowcę, Sortuj) działają tylko na postoju; w
+W czasie jazdy punkty liczą się w tle. Przyciski (Dalej, Zmień kierowcę, Sortuj) działają tylko na postoju; w
 trakcie jazdy pokazują „Na postoju”.

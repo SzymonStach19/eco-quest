@@ -1,7 +1,7 @@
 'use strict';
 /**
  * rules.js - the reward bank of Eco Quest: levels, tiers (gated level bands), achievements, daily and weekly
- * challenges, item and badge rewards and theme unlocks. Pure data and small functions, Node 8. Texts are Polish (the app's Manrope atlases have its letters).
+ * challenges (XP rewards) and theme unlocks. Pure data and small functions, Node 8. Texts are Polish (the app's Manrope atlases have its letters).
  *
  *   xpForLevel(L)             XP from level L to L + 1
  *   levelOf(xp, cap)          { level, into, need, capped }: the level xp reaches, held at cap (a tier's top)
@@ -9,7 +9,6 @@
  *   ACHIEVEMENTS              { id, name, desc, rarity: common | rare | epic, hidden, check(state, trip) -> bool }
  *   DAILY, WEEKLY             challenge pools: { id, text, goal, metric(trip) -> amount }
  *   pickChallenges(pool, n, seed)   n distinct challenges for a day / week (seeded: the same all day)
- *   pickItem(rand), pickCard(rand)  a reward item / a collection badge at random
  *   rng(seed)                 a small seeded PRNG (mulberry32), rand() -> [0, 1)
  */
 const isNum = (x) => typeof x === 'number' && isFinite(x);
@@ -126,12 +125,9 @@ const ACHIEVEMENTS = [
     A('winter', 'Zimowy wojownik', 'Ocena 70+ przy temperaturze poniżej 0°C', 'rare', (s, t) => !!t && isNum(t.ambient) && t.ambient < 0 && t.score >= 70),
     A('all_daily', 'Dzienny komplet', 'Wszystkie 3 wyzwania jednego dnia', 'common', (s) => T(s).allDaily >= 1),
     A('weekly_4', 'Zaangażowany', '4 ukończone wyzwania tygodniowe', 'rare', (s) => T(s).weeklyDone >= 4),
-    A('cards_6', 'Pół kolekcji', 'Zbierz 6 z 12 odznak', 'rare', (s) => CARDS.filter((c) => s.cards && s.cards[c.id]).length >= 6),
     A('earned_10', 'Pierwszy zarobek', 'Zarób 10 zł na jeździe', 'common', (s) => (s.wallet && s.wallet.pln) >= 10),
     A('earned_100', 'Skarbonka', 'Zarób 100 zł na jeździe', 'rare', (s) => (s.wallet && s.wallet.pln) >= 100),
     A('earned_500', 'Złota rączka', 'Zarób 500 zł na jeździe', 'epic', (s) => (s.wallet && s.wallet.pln) >= 500),
-    A('collector', 'Kolekcjoner', 'Zbierz wszystkie 12 odznak', 'epic', (s) => CARDS.every((c) => s.cards && s.cards[c.id])),
-    A('shielded', 'Uratowany przez tarczę', 'Tarcza uratowała Twoją serię', 'common', (s) => T(s).shieldsUsed >= 1, true),
     A('tier_silver', 'Srebrny kierowca', 'Zdobądź rangę Srebro', 'common', (s) => s.tier >= 2),
     A('tier_gold', 'Złoty kierowca', 'Zdobądź rangę Złoto', 'rare', (s) => s.tier >= 3),
     A('tier_legend', 'Legenda', 'Zdobądź rangę Legenda', 'epic', (s) => s.tier >= 5),
@@ -141,12 +137,12 @@ const ACHIEVEMENTS = [
 ];
 
 /** How far along an achievement with a count is (0..1), for its badge's tiles; others are 0 until won. */
-const W_ = (s) => (s.wallet && s.wallet.pln) || 0, cardsOf = (s) => CARDS.filter((c) => s.cards && s.cards[c.id]).length;
+const W_ = (s) => (s.wallet && s.wallet.pln) || 0;
 const PROGRESS = {
     trips_10: (s) => T(s).trips / 10, trips_100: (s) => T(s).trips / 100, ev_10: (s) => T(s).evKm / 10, ev_100: (s) => T(s).evKm / 100,
     ev_1000: (s) => T(s).evKm / 1000, regen_1: (s) => T(s).regenKwh, regen_10: (s) => T(s).regenKwh / 10, regen_100: (s) => T(s).regenKwh / 100,
     streak_7: (s) => best(s) / 7, streak_30: (s) => best(s) / 30, weekly_4: (s) => T(s).weeklyDone / 4, earned_10: (s) => W_(s) / 10,
-    earned_100: (s) => W_(s) / 100, earned_500: (s) => W_(s) / 500, cards_6: (s) => cardsOf(s) / 6, collector: (s) => cardsOf(s) / 12,
+    earned_100: (s) => W_(s) / 100, earned_500: (s) => W_(s) / 500, 
     smooth_5: (s) => (R(s).mostSmooth || 0) / 5, smooth_10: (s) => (R(s).mostSmooth || 0) / 10, ev_trip_30: (s) => (R(s).longestEvKm || 0) / 30,
     score_90: (s) => (R(s).bestScore || 0) / 90, score_100: (s) => (R(s).bestScore || 0) / 100,
 };
@@ -193,41 +189,5 @@ function pickChallenges(pool, n, seed) {
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
     return ids.slice(0, n);
 }
-/**
- * The collection: 12 badges, one may come after a very good trip (cfg.reward); the whole set unlocks "Kolekcjoner".
- * rarity: rare (9) or epic (3, rarer).
- */
-const CARDS = [
-    { id: 'c_glide', name: 'Cichy lot', rarity: 'rare' }, { id: 'c_regen', name: 'Bohater odzysku', rarity: 'rare' },
-    { id: 'c_feather', name: 'Piórko', rarity: 'rare' }, { id: 'c_volt', name: 'Jeździec woltów', rarity: 'rare' },
-    { id: 'c_coast', name: 'Mistrz toczenia', rarity: 'rare' }, { id: 'c_city', name: 'Duch miasta', rarity: 'rare' },
-    { id: 'c_frost', name: 'Mroźny kierowca', rarity: 'rare' }, { id: 'c_dawn', name: 'Świt', rarity: 'rare' },
-    { id: 'c_night', name: 'Nocny kurs', rarity: 'rare' }, { id: 'c_zen', name: 'Pilot zen', rarity: 'epic' },
-    { id: 'c_storm', name: 'Pogromca burz', rarity: 'epic' }, { id: 'c_crown', name: 'Korona eko', rarity: 'epic' },
-];
-/**
- * The items of the backpack, given straight away (no chests): a weekly challenge gives one at random (ITEM_ODDS), all
- * three dailies a swap or a double XP, a new tier a shield. Used on the screen when parked (the shield works by itself).
- */
-const ITEMS = {
-    shield: { name: 'Tarcza serii', desc: 'Ratuje serię przy jednym opuszczonym dniu' },
-    reroll: { name: 'Zmiana wyzwania', desc: 'Wymienia jedno wyzwanie dzienne na inne' },
-    double: { name: 'Podwójne XP', desc: '×2 XP za następną trasę' },
-    boost: { name: 'Booster tygodniowy', desc: '+25% XP przez 7 dni' },
-};
-const ITEM_ODDS = [['reroll', 0.3], ['double', 0.3], ['shield', 0.2], ['boost', 0.2]];
-/** An item picked by its odds (pool: [[kind, share]], shares add up to 1). rand() -> [0, 1). */
-function pickItem(rand, pool) {
-    const P = pool || ITEM_ODDS;
-    let x = rand();
-    for (let i = 0; i < P.length; i++) { if (x < P[i][1]) return P[i][0]; x -= P[i][1]; }
-    return P[P.length - 1][0];
-}
-/** A collection badge at random (the epic ones a fifth as often). */
-function pickCard(rand) {
-    const epic = rand() < 0.2, pool = CARDS.filter((c) => (c.rarity === 'epic') === epic);
-    return pool[Math.floor(rand() * pool.length)].id;
-}
-
-module.exports = { achProgress, CARDS, ITEMS, ITEM_ODDS, pickItem, pickCard, gateOf, starsOf, avgLast, xpForLevel, levelOf, TIERS, gateMet, ACHIEVEMENTS, DAILY, WEEKLY, REWARD, pickChallenges, rng, hash,
+module.exports = { achProgress, gateOf, starsOf, avgLast, xpForLevel, levelOf, TIERS, gateMet, ACHIEVEMENTS, DAILY, WEEKLY, REWARD, pickChallenges, rng, hash,
     dayKey, weekKey, monthKey, evLast7 };

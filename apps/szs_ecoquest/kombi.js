@@ -108,10 +108,15 @@ function createKombiOut(o) {
         l.shown = false;
     }
     return {
-        /** px moves the cluster's indicator up (-) or down (+); the HUD's stays where cfg.hud puts it */
+        /** px moves the cluster's indicator up (-) or down (+) */
         setOffset(px) {
             L.panel.dy = isNum(px) ? px : 0;
             if (cr && L.panel.ref) cr.set(L.panel.ref, { y: K.y + L.panel.dy });
+        },
+        /** px moves the HUD's indicator up (-) or down (+) */
+        setHudOffset(px) {
+            L.hud.dy = isNum(px) ? px : 0;
+            if (cr && L.hud.ref) cr.set(L.hud.ref, { y: HUD.y + L.hud.dy });
         },
         /** e on the places (placesOf); null hides it everywhere */
         show(e, places) {

@@ -79,7 +79,7 @@ module.exports = [
         assert.ok(ls.tier >= 1 && ls.lv.level > 5, 'every condition met: through the gate, level ' + ls.lv.level);
         assert.ok(Rl.TIERS.slice(0, -1).every((t) => t.gate.length >= 3), 'every gate has 3 or more conditions');
     }],
-    ['a season of good trips: streak and multiplier rise, challenges pay with items, the tier goes up with a theme and a shield, achievements unlock', () => {
+    ['a season of good trips: streak and multiplier rise, challenges pay XP, the tier goes up with a theme, achievements unlock', () => {
         const s = Pg.newPlayer('p1', 'Driver 1', T0);
         let reps = [];
         for (let day = 0; day < 8; day++) {
@@ -89,9 +89,8 @@ module.exports = [
         assert.strictEqual(s.streak.days, 8); assert.strictEqual(s.streak.best, 8);
         assert.ok(reps[7].mult > reps[0].mult, 'multiplier ' + reps[0].mult + ' -> ' + reps[7].mult);
         assert.ok(s.totals.dailyDone >= 8, 'dailies ' + s.totals.dailyDone);
-        const items = ['shield', 'reroll', 'double', 'boost'].reduce((a, k) => a + s.backpack[k], 0);
-        assert.ok(items >= 2, 'items given straight away: ' + JSON.stringify(s.backpack));
-        assert.ok(s.backpack.shield >= 1, 'a shield for the new tier');
+        assert.ok(reps.some((r) => r.xpBonus > 0), 'challenges paid XP');
+        assert.ok(reps.every((r) => r.rewards.length === 0), 'no items any more');
         assert.ok(s.tier >= 1, 'tier ' + s.tier);
         assert.ok(s.themes.indexOf('ice') >= 0, 'Bronze theme');
         ['first_trip', 'smooth_5', 'streak_7'].forEach((id) => assert.ok(s.ach[id], id));
@@ -111,47 +110,13 @@ module.exports = [
         Pg.applyTrip(s, rough.trip.summary(rough.end), cfg, null, rough.end);
         assert.strictEqual(s.streak.lastDay, Rl.dayKey(T0), 'the rough trip did not count');
     }],
-    ['rewards straight away: a weekly challenge gives an item, all dailies a swap or a double, a very good trip may bring a badge (a duplicate is XP)', () => {
-        const n = {}, r = Rl.rng(42), N = 20000;
-        for (let i = 0; i < N; i++) { const k = Rl.pickItem(r); n[k] = (n[k] || 0) + 1; }
-        Rl.ITEM_ODDS.forEach((c) => assert.ok(Math.abs(n[c[0]] / N - c[1]) < 0.015, c[0] + ' ' + n[c[0]] / N));
-        const s = Pg.newPlayer('p1', 'Kierowca 1', T0), d = drive(repeat(gentleBlock(true), 6), T0), sum = d.trip.summary(d.end);
-        const always = () => 0;                                 // the dice: always the first choice, always a badge
-        const rep = Pg.applyTrip(s, sum, cfg, null, d.end, always);
-        assert.ok(sum.score >= cfg.reward.cardScore, 'a very good trip: ' + sum.score);
-        const card = rep.rewards.filter((x) => x.kind === 'card')[0];
-        assert.ok(card && s.cards[card.id], 'a badge: ' + JSON.stringify(rep.rewards));
-        if (rep.lines.some((l) => /Wszystkie dzienne/.test(l))) assert.ok(s.backpack.reroll + s.backpack.double >= 1, 'all dailies: a swap or a double');
-        const d2 = drive(repeat(gentleBlock(true), 6), T0 + 3600000), rep2 = Pg.applyTrip(s, d2.trip.summary(d2.end), cfg, null, d2.end, always);
-        const dup = rep2.rewards.filter((x) => x.kind === 'card')[0];
-        assert.ok(dup && dup.dup, 'the same badge again is a duplicate');
+    ['a weekly challenge done pays its XP and counts, no item', () => {
         const s2 = Pg.newPlayer('p2', 'Kierowca 2', T0);
         Pg.ensurePeriods(s2, T0); s2.weekly.ids = ['w_smooth15', 'w_ev30']; s2.weekly.prog.w_smooth15 = 14;
-        const d3 = drive(repeat(gentleBlock(true), 2), T0), rep3 = Pg.applyTrip(s2, d3.trip.summary(d3.end), cfg, null, d3.end, () => 0.99);
-        assert.ok(rep3.rewards.some((x) => x.kind === 'item'), 'the weekly challenge gave an item: ' + JSON.stringify(rep3.rewards));
+        const d3 = drive(repeat(gentleBlock(true), 2), T0), rep3 = Pg.applyTrip(s2, d3.trip.summary(d3.end), cfg, null, d3.end);
         assert.strictEqual(s2.totals.weeklyDone, 1);
-    }],
-    ['items: double XP for the next trip only; the booster adds 25 % for 7 days; a swap replaces an open daily challenge; the shield saves a streak over one missed day', () => {
-        const s = Pg.newPlayer('p1', 'Driver 1', T0);
-        s.backpack = { double: 1, boost: 1, reroll: 1, shield: 1 };
-        assert.strictEqual(Pg.useItem(s, 'double', T0), true);
-        assert.strictEqual(Pg.useItem(s, 'double', T0), false, 'none left');
-        const d = drive(repeat(gentleBlock(true), 2), T0), rep = Pg.applyTrip(s, d.trip.summary(d.end), cfg, null, d.end);
-        assert.ok(rep.lines.indexOf('Użyto podwójnego XP') >= 0 && s.double === false);
-        const m0 = Pg.multiplier(s, cfg, T0);
-        Pg.useItem(s, 'boost', T0);
-        assert.ok(Math.abs(Pg.multiplier(s, cfg, T0 + DAY) - m0 * 1.25) < 0.02, 'booster on');
-        assert.strictEqual(Pg.multiplier(s, cfg, T0 + 8 * DAY), m0, 'booster over after 7 days');
-        Pg.ensurePeriods(s, T0 + DAY);
-        const was = s.daily.ids.slice(), open = was.findIndex((id) => !s.daily.done[id]);
-        assert.strictEqual(Pg.useItem(s, 'reroll', T0 + DAY, { index: open }), true);
-        assert.notStrictEqual(s.daily.ids[open], was[open]);
-        assert.strictEqual(new Set(s.daily.ids).size, 3, 'still 3 different challenges');
-        s.streak = { days: 5, best: 5, lastDay: Rl.dayKey(T0 + 2 * DAY) };
-        const g = drive(repeat(gentleBlock(true), 6), T0 + 4 * DAY), r2 = Pg.applyTrip(s, g.trip.summary(g.end), cfg, null, g.end);
-        assert.deepStrictEqual([s.streak.days, s.backpack.shield, s.totals.shieldsUsed], [6, 0, 1]);
-        assert.ok(r2.lines.indexOf('Użyto tarczy serii') >= 0);
-        assert.ok(s.ach.shielded, 'the hidden achievement');
+        assert.ok(rep3.xpBonus >= Rl.REWARD.weekly, 'weekly XP ' + rep3.xpBonus);
+        assert.deepStrictEqual(rep3.rewards, []);
     }],
     ['ranking: the players by season XP (or by this month\'s earnings), places 1..n', () => {
         const a = Pg.newPlayer('p1', 'Driver 1', T0), b = Pg.newPlayer('p2', 'Driver 2', T0);

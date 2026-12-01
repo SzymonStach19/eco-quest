@@ -2,7 +2,7 @@
 
 Gra w ekologiczną jazdę na iDrive 7 (MGU) dla hybryd plug-in, pisana pod X5 xDrive45e (G05). Punkty dostajesz za płynne
 hamowanie, łagodne ruszanie, żeglowanie i km na prądzie. Do tego rangi z progami, wyzwania dzienne i tygodniowe, seria
-z mnożnikiem, plecak z przedmiotami, kolekcja, 34 osiągnięcia, ranking kierowców i kwota, ile zaoszczędziłeś.
+z mnożnikiem, 31 osiągnięć, ranking kierowców i kwota, ile zaoszczędziłeś.
 Zasady gry: [ZASADY.md](ZASADY.md).
 
 ![Start](docs/1-start.png)
@@ -19,15 +19,16 @@ Na HUD (domyślnie) albo na zegarach pojawia się mały wskaźnik żeglowania, o
 - **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
   kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
   odkładany jako `.bad`).
-- **Ekran centralny** (`pages.js`): 7 stron. Przyciski **Użyj**, **Dalej**, **Zmień kierowcę** i **Sortuj** działają
+- **Ekran centralny** (`pages.js`): 6 stron. Przyciski **Dalej**, **Zmień kierowcę** i **Sortuj** działają
   tylko na postoju.
 - **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
   HUD i zegary, Nigdzie. Na zegarach widżet multimediów znika, gdy wskaźnik jest widoczny (robią tak same zegary przy
   `panel`), dlatego domyślny jest HUD. Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
 
-Ustawienia: liczba kierowców, kierowca wg profilu BMW, gdzie pokazywać wskaźnik, pozycja na zegarach, ceny paliwa i prądu, spalanie bez
-prądu i zużycie prądu (do kwoty „Zarobione”). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
+Ustawienia: liczba kierowców, kierowca wg profilu BMW, gdzie pokazywać wskaźnik, pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
+prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierowcy, który jedzie (stary plik zostaje jako
+`player_<id>.json.reset-<czas>`). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 
 ## Status: niesprawdzone na aucie
 

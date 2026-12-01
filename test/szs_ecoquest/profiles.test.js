@@ -135,3 +135,49 @@ module.exports.push(
         assert.strictEqual(conns, 1, 'one connection');
     }]
 );
+module.exports.push(
+    ['a Guest profile gets no driver: its link is undone and the driver before it drives again', () => {
+        const { guestOf } = require('../../apps/szs_ecoquest/profiles');
+        assert.ok(guestOf('GUEST', null)); assert.ok(guestOf(null, 'Gość')); assert.ok(!guestOf('DRIVER', 'Szymon'));
+        const r = make(2);
+        r.pr.seen('A', false);                                   // p1
+        assert.strictEqual(r.pr.seen('G', false).id, 'p2', 'linked before its type is known');
+        const back = r.pr.guest('G');
+        assert.strictEqual(back.id, 'p1'); assert.strictEqual(r.store.active(), 'p1');
+        assert.strictEqual(r.store.links().G, undefined);
+        assert.strictEqual(r.pr.named('G', 'Gość'), false, 'no renaming for a guest');
+        assert.strictEqual(r.pr.seen('A', false), null);
+        assert.strictEqual(r.pr.seen('G', false), null, 'a guest again: nothing changes');
+        assert.strictEqual(r.store.active(), 'p1');
+        r.pr.manual('p2');
+        assert.strictEqual(r.store.links().G, undefined, 'a pick never links the guest');
+    }],
+    ['reset: the driver starts over, the old file kept aside, the name kept', () => {
+        const Pg = require('../../apps/szs_ecoquest/progress');
+        const r = make(1);
+        const st = r.store.load('p1'); st.xp = 999; r.store.rename('p1', 'Szymon'); r.store.save(st);
+        assert.ok(r.store.reset('p1', Date.now()));
+        assert.strictEqual(r.store.load('p1').xp, 0);
+        assert.strictEqual(r.store.load('p1').name, 'Szymon');
+        assert.ok(fs.readdirSync(r.d).some((f) => /^player_p1\.json\.reset-/.test(f)), 'kept aside');
+        const again = make(1, r.d);
+        assert.strictEqual(again.store.load('p1').xp, 0, 'saved');
+        assert.ok(Pg.view(again.store.load('p1'), cfg, Date.now()).level >= 1);
+    }],
+    ['the HUD indicator moves with its own setting', () => {
+        const { createKombiOut, placesOf } = require('../../apps/szs_ecoquest/kombi');
+        const made = [], sets = [];
+        function FakeCR() {}
+        FakeCR.prototype.on = () => {}; FakeCR.prototype.connect = () => {}; FakeCR.prototype.close = () => {};
+        FakeCR.prototype.image = (o) => { made.push(o); return made.length; };
+        FakeCR.prototype.pixels = () => {};
+        FakeCR.prototype.set = (ref, o) => sets.push([made[ref - 1].target, o]);
+        const Canvas = function (w, h) { this.d = new Uint8Array(w * h * 4); };
+        const out = createKombiOut({ ClusterRender: FakeCR, Canvas, draw: () => {}, cfg, log: quiet, guard: (n0, f) => f });
+        out.setHudOffset(-50);
+        out.show({ kind: 'ev', label: 'x', value: '1', unit: 'km', f: 1 }, placesOf('hud'));
+        assert.strictEqual(made[0].y, cfg.hud.y - 50);
+        out.setHudOffset(50);
+        assert.ok(sets.some((s) => s[0] === 'hud' && s[1].y === cfg.hud.y + 50));
+    }]
+);

@@ -35,9 +35,6 @@ module.exports = Object.freeze({
         historyKeep: 60,        // trips kept per player
     },
     streak: { minKm: 3, minScore: 50, perDay: 0.05, maxDays: 20 },   // multiplier 1 + perDay x days (at most maxDays)
-    // rewards given straight away (no chests): a very good trip may bring a collection badge
-    reward: { cardScore: 85, cardChance: 0.25 },
-    items: { boost: 1.25, dupCardXp: 100 },   // the weekly booster's XP factor; XP for a collection badge already owned
     wallet: { fuelPrice: 6.5, elecPrice: 1.0, baseL100: 9.5, evKwh100: 24 },   // defaults of the settings (PLN, l/100 km, kWh/100 km)
     players: { max: 5 },
     // the cluster's indicator (kombi.js): one image layer on cluster-render's `panel` target (1920 x 720). Where it sits

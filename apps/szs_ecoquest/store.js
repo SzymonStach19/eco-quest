@@ -11,6 +11,8 @@
  *   st.links() -> { <BMW profile id>: player id }, st.link(profileId, playerId) (null unlinks): the driver profiles
  *                (profiles.js), kept in players.json
  *   st.rename(id, name) -> true when the name changed (a BMW profile's name; 1..24 characters)
+ *   st.reset(id, nowMs) -> that player starts over (name and profile kept); the old file is kept as
+ *                player_<id>.json.reset-<time>, so nothing is lost for good
  */
 const path = require('path');
 const Pg = require('./progress');
@@ -68,6 +70,16 @@ function createStore(fs, dir, cfg, log) {
         all: () => reg.players.map((p) => load(p.id)),
         saveRegistry: () => writeJson('players.json', reg),
         links: () => Object.assign({}, reg.links),
+        reset(id, now) {
+            const p = reg.players.filter((x) => x.id === id)[0];
+            if (!p) return false;
+            const n = 'player_' + id + '.json';
+            try { fs.renameSync(file(n), file(n + '.reset-' + new Date(now || Date.now()).toISOString().replace(/[:.]/g, '-'))); } catch (e) { /* no file yet */ }
+            delete cache[id];
+            const st = Pg.newPlayer(id, p.name, now || Date.now());
+            cache[id] = st;
+            return writeJson(n, st);
+        },
         rename(id, name) {
             const p = reg.players.filter((x) => x.id === id)[0], n = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
             if (!p || !n || p.name === n) return false;

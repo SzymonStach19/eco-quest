@@ -17,7 +17,7 @@ const Pg = require('./progress');
 const { createStore } = require('./store');
 const { createSession } = require('./session');
 const { createKombiOut, placesOf } = require('./kombi');
-const { createProfiles } = require('./profiles');
+const { createProfiles, guestOf, nameOf } = require('./profiles');
 const { ClusterRender } = require('./cluster_render_client');
 
 const EFF2 = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment2', ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
@@ -27,8 +27,7 @@ const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 // a profile's own record (its instance: the account reference SessionManager names): the driver takes its name
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
-const ITEMS = ['shield', 'reroll', 'double', 'boost'];
-const PAGE = { start: 0, trip: 1, backpack: 4, ach: 5, ranking: 6 };
+const PAGE = { start: 0, trip: 1, ach: 4, ranking: 5 };
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 mgu.run({
@@ -57,7 +56,7 @@ mgu.run({
             drivers();
 
             /* ---------- the screen's state ---------- */
-            const ui0 = { page: 0, item: 0, achPage: 0, sortBy: 'season', toast: null, toastUntil: 0 };
+            const ui0 = { page: 0, achPage: 0, sortBy: 'season', toast: null, toastUntil: 0 };
             let drawQueued = false;
             function changed() { if (!drawQueued) { drawQueued = true; setTimeout(draw, 0); } }
             function say(e, ms) { ui0.toast = e; ui0.toastUntil = Date.now() + (ms || 4000); changed(); }
@@ -113,11 +112,15 @@ mgu.run({
             function readName(profile) {
                 if (!profile || named[profile]) return;
                 named[profile] = true;
+                let type = null, name = null;
+                const check = () => { if (guestOf(type, name)) told(pr.guest(profile)); };
                 const onName = guard('profile name', (v) => {
                     log.info('profiles: name of ' + profile + ' ' + JSON.stringify(v).slice(0, 120));
+                    name = nameOf(v); check();
                     if (syncOn() && pr.named(profile, v)) changed();
                 });
-                ctx.signals.watch(ACCOUNT, profile, { name: onName, firstName: onName }, log).then(guard('profile name watch', (s) => {
+                const onType = guard('profile type', (v) => { log.info('profiles: type of ' + profile + ' ' + JSON.stringify(v).slice(0, 80)); type = v; check(); });
+                ctx.signals.watch(ACCOUNT, profile, { name: onName, firstName: onName, type: onType }, log).then(guard('profile name watch', (s) => {
                     if (s.error) log.warn('profiles: UserAccount ' + profile + ': ' + s.error);
                 }), (e) => log.warn('profiles: UserAccount: ' + e));
             }
@@ -135,6 +138,7 @@ mgu.run({
             /* ---------- the cluster ---------- */
             const kombi = createKombiOut({ ClusterRender, Canvas, draw: P.kombiToast, socketPath: process.env.ECOQUEST_CR_SOCKET || undefined, cfg, log, guard });
             kombi.setOffset(get('kombiDy'));
+            kombi.setHudOffset(get('hudDy'));
             let kombiWas = '';
             setInterval(guard('kombi', () => {
                 const now = Date.now();
@@ -153,7 +157,7 @@ mgu.run({
                 const d = new Date(now);
                 if (ui0.toast && now >= ui0.toastUntil) ui0.toast = null;
                 return {
-                    v, me, parked: standing(), item: ui0.item, achPage: ui0.achPage, sortBy: ui0.sortBy, toast: ui0.toast,
+                    v, me, parked: standing(), achPage: ui0.achPage, sortBy: ui0.sortBy, toast: ui0.toast,
                     trip: { live, last: st.history[0] ? Object.assign({ score: st.history[0].score, points: st.history[0].xp }, st.history[0]) : null, events: ss.events() },
                     rank: Pg.ranking(list, cfg, now, ui0.sortBy), seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
@@ -175,16 +179,8 @@ mgu.run({
                 if (!standing()) { say({ text: 'Na postoju' }, 2500); return; }
                 fn(); changed();
             }));
-            button('BTN_USE', () => {
-                if (ui0.page !== PAGE.backpack) { ui0.page = PAGE.backpack; return; }
-                const k = ITEMS[ui0.item], st = store.load(store.active());
-                if (k === 'shield') { say({ text: 'Tarcza działa sama, gdy opuścisz dzień' }); return; }
-                if (Pg.useItem(st, k, Date.now(), { cfg })) { store.save(st); say({ text: 'Użyto: ' + require('./rules').ITEMS[k].name }); }
-                else say({ text: (st.backpack[k] || 0) > 0 ? 'Teraz nie można użyć' : 'Brak w plecaku' });
-            });
             button('BTN_NEXT', () => {
-                if (ui0.page === PAGE.backpack) ui0.item = (ui0.item + 1) % ITEMS.length;
-                else if (ui0.page === PAGE.ach) ui0.achPage = (ui0.achPage + 1) % Math.max(1, Math.ceil(require('./rules').ACHIEVEMENTS.length / 12));
+                if (ui0.page === PAGE.ach) ui0.achPage = (ui0.achPage + 1) % Math.max(1, Math.ceil(require('./rules').ACHIEVEMENTS.length / 12));
                 else ui0.page = (ui0.page + 1) % P.TABS.length;
             });
             button('BTN_DRIVER', () => {
@@ -210,6 +206,12 @@ mgu.run({
                 if (key === 'drivers') drivers();
                 if (key === 'profileSync' && syncOn() && !ss.trip() && pr.current()) told(pr.recheck());
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
+                if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
+                if (key === 'reset' && get('reset') === 'yes') {
+                    settings.set('reset', 'no');
+                    if (ss.trip()) say({ text: 'Wyzerujesz po trasie' });
+                    else { const me = store.active(), nm = store.load(me).name; store.reset(me, Date.now()); log.info('reset: ' + me); say({ text: 'Wyzerowano: ' + nm }, 5000); }
+                }
                 changed();
             }));
 

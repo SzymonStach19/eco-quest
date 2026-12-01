@@ -2,7 +2,7 @@
   "id": "szs_ecoquest",
   "title": "Eco Quest",
   "description": "Gra w ekologiczną jazdę dla hybryd plug-in: punkty za płynne hamowanie, łagodne ruszanie, żeglowanie i km na prądzie; rangi, wyzwania, seria, osiągnięcia, ranking kierowców i ile zaoszczędziłeś. Na HUD albo zegarach mały wskaźnik żeglowania i odzysku energii",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAEQ",
@@ -43,7 +43,6 @@
       "kind": "canvas",
       "title": "Eco Quest",
       "buttons": [
-        ["BTN_USE", "Użyj"],
         ["BTN_NEXT", "Dalej"],
         ["BTN_DRIVER", "Zmień kierowcę"],
         ["BTN_SORT", "Sortuj"],
@@ -83,6 +82,16 @@
       "labels": { "-120": "wyżej 120", "-80": "wyżej 80", "-40": "wyżej 40", "0": "domyślna", "40": "niżej 40", "80": "niżej 80" }
     },
     {
+      "key": "hudDy",
+      "label": "Pozycja na HUD",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "markDefault": true,
+      "steps": [-200, -150, -100, -50, 0, 50, 100],
+      "labels": { "-200": "wyżej 200", "-150": "wyżej 150", "-100": "wyżej 100", "-50": "wyżej 50", "0": "domyślna", "50": "niżej 50", "100": "niżej 100" }
+    },
+    {
       "key": "fuelPrice",
       "label": "Cena paliwa",
       "type": "number",
@@ -117,6 +126,13 @@
       "default": 24,
       "markDefault": true,
       "steps": [18, 20, 22, 24, 26, 28, 30]
+    },
+    {
+      "key": "reset",
+      "label": "Wyzeruj postęp kierowcy",
+      "type": "choice",
+      "default": "no",
+      "options": [["no", "Nie"], ["yes", "Tak, wyzeruj kierowcę, który jedzie"]]
     }
   ]
 }

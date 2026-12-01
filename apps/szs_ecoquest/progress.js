@@ -7,11 +7,10 @@
  *   repair(state, cfg)                                a saved state made whole (unknown keys kept)
  *   ensurePeriods(state, nowMs)                       today's 3 daily and this week's 2 weekly challenges, the month's season
  *   applyTrip(state, trip, cfg, prices, nowMs)        -> report: what the trip earned (the state is changed in place)
- *   useItem(state, item, nowMs, opts)                 a backpack item used (double, boost, reroll: opts.index) -> true
  *   earnedOf(trip, cfg, prices)                       what a trip saved, PLN (the live page shows it while driving)
  *   view(state, cfg, nowMs)                           what the pages show: level, tier, gate, waiting XP, multiplier, ...
  *   liveView(state, live, cfg, nowMs)                 the same with the trip under way's points as XP already (the
- *                                                     streak multiplier, a "double" item), liveXp: those XP; the state
+ *                                                     streak multiplier), liveXp: those XP; the state
  *                                                     itself is not touched. Challenges and rewards come at the end.
  *   ranking(states, cfg, nowMs, by)                   the players side by side, sorted by season XP (by 'earned': this
  *                                                     month's earnings)
@@ -19,11 +18,9 @@
  * "Earned" is what the drive saved (shown as earnings): the fuel not burnt on electric km minus the electricity, plus
  * the energy won back; per trip, per month (the season) and in total.
  *
- * XP: the trip's points x the streak multiplier (x2 more after a "double" item), plus the challenge rewards. The level
- * is held at the top of the player's tier until the tier's gate is met; the XP keeps counting meanwhile ("waiting") and
- * flows on once the gate is met. Rewards come straight away (no chests): a weekly challenge gives an item at random, all
- * 3 dailies a swap or a double XP, a new tier a shield; a trip scoring cfg.reward.cardScore+ may bring a collection badge
- * (a duplicate becomes XP). rep.rewards lists them: [{ kind: 'item' | 'card', id, name, dup }].
+ * XP: the trip's points x the streak multiplier, plus the challenge rewards (XP). The level is held at the top of the
+ * player's tier until the tier's gate is met; the XP keeps counting meanwhile ("waiting") and flows on once the gate is
+ * met. A new tier unlocks its theme. (Saves from before 0.1.3 may still carry backpack / cards fields: kept, unused.)
  */
 const Rl = require('./rules');
 
@@ -87,19 +84,16 @@ function levelState(s, today) {
     }
 }
 
-/** The XP multiplier now: the streak's, times the weekly booster's while it runs. */
+/** The XP multiplier now: the streak's. */
 function multiplier(s, cfg, now) {
-    const S = cfg.streak, boost = isNum(now) && s.boostUntil > now ? cfg.items.boost : 1;
-    return Math.round((1 + S.perDay * Math.min(s.streak.days || 0, S.maxDays)) * boost * 100) / 100;
+    const S = cfg.streak;
+    return Math.round((1 + S.perDay * Math.min(s.streak.days || 0, S.maxDays)) * 100) / 100;
 }
 
-function applyTrip(s, trip, cfg, prices, now, randIn) {
+function applyTrip(s, trip, cfg, prices, now) {
     repair(s, cfg);
     ensurePeriods(s, now);
     const P = Object.assign({}, cfg.wallet, prices || {}), day = Rl.dayKey(now), rep = { xpTrip: 0, xpBonus: 0, lines: [], ach: [], tierUps: [], rewards: [] };
-    // the rewards' dice: seeded by the player and the trip, so the same trip always gives the same
-    const rand = randIn || Rl.rng(Rl.hash(s.id + ':' + (trip.endMs || now)));
-    const giveItem = (kind) => { s.backpack[kind]++; rep.rewards.push({ kind: 'item', id: kind, name: Rl.ITEMS[kind].name }); };
     const before = levelState(s, day);
     rep.levelBefore = before.lv.level; rep.tierBefore = s.tier;
     // the ghost: the best earlier trip of a similar length (within 15 %)
@@ -119,9 +113,6 @@ function applyTrip(s, trip, cfg, prices, now, randIn) {
     if (trip.km >= S.minKm && trip.score >= S.minScore && s.streak.lastDay !== day) {
         const gap = s.streak.lastDay ? Math.round((new Date(day + 'T12:00:00') - new Date(s.streak.lastDay + 'T12:00:00')) / 86400000) : null;
         let next = gap === 1 ? s.streak.days + 1 : gap === null ? 1 : Math.max(1, Math.floor(s.streak.days / 2) + 1);
-        if (gap === 2 && s.backpack.shield > 0) {           // one missed day: the shield keeps the streak
-            s.backpack.shield--; Tt.shieldsUsed++; next = s.streak.days + 1; rep.lines.push('Użyto tarczy serii');
-        }
         s.streak.days = next;
         s.streak.lastDay = day; s.streak.best = Math.max(s.streak.best, s.streak.days);
         rep.lines.push('Seria ' + s.streak.days + (s.streak.days === 1 ? ' dzień' : ' dni'));
@@ -129,7 +120,6 @@ function applyTrip(s, trip, cfg, prices, now, randIn) {
     // XP from the trip
     rep.mult = multiplier(s, cfg, now);
     let xp = trip.points * rep.mult;
-    if (s.double) { xp *= 2; s.double = false; rep.lines.push('Użyto podwójnego XP'); }
     rep.xpTrip = Math.round(xp);
     // challenges
     const chal = (box, pool, reward, weekly) => box.ids.forEach((id) => {
@@ -139,20 +129,14 @@ function applyTrip(s, trip, cfg, prices, now, randIn) {
         box.prog[id] = round2((box.prog[id] || 0) + (isNum(v) ? v : 0));
         if (box.prog[id] >= c.goal) {
             box.done[id] = true; rep.xpBonus += reward; rep.lines.push((weekly ? 'Tygodniowe: ' : 'Dzienne: ') + c.text + ' +' + reward + ' XP');
-            if (weekly) { Tt.weeklyDone++; giveItem(Rl.pickItem(rand)); } else Tt.dailyDone++;
+            if (weekly) Tt.weeklyDone++; else Tt.dailyDone++;
         }
     });
     chal(s.daily, Rl.DAILY, Rl.REWARD.daily, false);
     chal(s.weekly, Rl.WEEKLY, Rl.REWARD.weekly, true);
     if (!s.daily.allPaid && s.daily.ids.every((id) => s.daily.done[id])) {
-        s.daily.allPaid = true; Tt.allDaily++; rep.xpBonus += Rl.REWARD.allDaily; giveItem(Rl.pickItem(rand, [['reroll', 0.5], ['double', 0.5]]));
+        s.daily.allPaid = true; Tt.allDaily++; rep.xpBonus += Rl.REWARD.allDaily; 
         rep.lines.push('Wszystkie dzienne +' + Rl.REWARD.allDaily + ' XP');
-    }
-    // a very good trip may bring a collection badge (one already owned: XP instead)
-    if (trip.km >= cfg.trip.minKm && trip.score >= cfg.reward.cardScore && rand() < cfg.reward.cardChance) {
-        const id = Rl.pickCard(rand), card = Rl.CARDS.filter((c) => c.id === id)[0], dup = !!s.cards[id];
-        if (dup) rep.xpBonus += cfg.items.dupCardXp; else s.cards[id] = now;
-        rep.rewards.push({ kind: 'card', id, name: card.name, dup });
     }
     const gained = rep.xpTrip + rep.xpBonus;
     s.xp += gained;
@@ -168,7 +152,6 @@ function applyTrip(s, trip, cfg, prices, now, randIn) {
     after.ups.forEach((t) => {
         const tier = Rl.TIERS[t];
         rep.tierUps.push(tier.name);
-        giveItem('shield');
         if (tier.theme && s.themes.indexOf(tier.theme) < 0) { s.themes.push(tier.theme); rep.lines.push('Nowy motyw: ' + tier.theme); }
     });
     s.tier = after.tier;
@@ -201,25 +184,6 @@ function checkAchievements(s, trip, now) {
     return got;
 }
 
-function useItem(s, item, now, opts) {
-    repair(s, cfg0(opts));
-    ensurePeriods(s, now);
-    if (!(s.backpack[item] > 0)) return false;
-    if (item === 'double') { if (s.double) return false; s.double = true; }
-    else if (item === 'boost') s.boostUntil = Math.max(now, s.boostUntil) + 7 * 86400000;
-    else if (item === 'reroll') {
-        const i = opts && isNum(opts.index) ? opts.index : s.daily.ids.findIndex((id) => !s.daily.done[id]);
-        const id = s.daily.ids[i];
-        if (!id || s.daily.done[id]) return false;
-        const free = Rl.DAILY.map((c) => c.id).filter((x) => s.daily.ids.indexOf(x) < 0);
-        if (!free.length) return false;
-        const r = Rl.rng(Rl.hash(s.id + ':' + now));
-        s.daily.ids[i] = free[Math.floor(r() * free.length)];
-        delete s.daily.prog[id];
-    } else return false;                    // the shield works by itself
-    s.backpack[item]--;
-    return true;
-}
 const cfg0 = (opts) => (opts && opts.cfg) || null;
 
 function view(s, cfg, now) {
@@ -231,9 +195,7 @@ function view(s, cfg, now) {
     return {
         name: s.name, level: lv.level, into: atTop ? Math.min(lv.into, lv.need) : lv.into, need: lv.need,
         waiting: atTop ? Math.max(0, lv.into - lv.need) : 0, atTop, tier: tier.name, tierIndex: ls.tier, nextTier: Rl.TIERS[ls.tier + 1] ? Rl.TIERS[ls.tier + 1].name : null,
-        gate, stars: Rl.starsOf(ls.tier, lv.level), mult: multiplier(s, cfg, now), streak: s.streak, double: s.double, last: s.history[0] || null,
-        boostDays: s.boostUntil > now ? Math.ceil((s.boostUntil - now) / 86400000) : 0, backpack: s.backpack,
-        cards: Rl.CARDS.map((c) => ({ id: c.id, name: c.name, rarity: c.rarity, have: !!s.cards[c.id] })),
+        gate, stars: Rl.starsOf(ls.tier, lv.level), mult: multiplier(s, cfg, now), streak: s.streak, last: s.history[0] || null,
         earned: { total: s.wallet.pln, month: s.season.pln, last: s.history[0] ? s.history[0].pln : 0 }, wallet: s.wallet, season: s.season,
         seasonGoal: cfg.seasonGoal, totals: s.totals, records: s.records, themes: s.themes,
         daily: s.daily.ids.map((id) => chalView(Rl.DAILY, s.daily, id)), weekly: s.weekly.ids.map((id) => chalView(Rl.WEEKLY, s.weekly, id)),
@@ -258,9 +220,9 @@ function liveView(s, live, cfg, now) {
     if (!live || !isNum(live.points)) return view(s, cfg, now);
     const c = JSON.parse(JSON.stringify(s));
     repair(c, cfg);
-    const gain = Math.max(0, Math.round(live.points * multiplier(c, cfg, now) * (c.double ? 2 : 1)));
+    const gain = Math.max(0, Math.round(live.points * multiplier(c, cfg, now)));
     c.xp += gain;
     return Object.assign(view(c, cfg, now), { liveXp: gain });
 }
 
-module.exports = { earnedOf, liveView, ranking, useItem, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };
+module.exports = { earnedOf, liveView, ranking, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };
