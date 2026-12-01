@@ -127,6 +127,7 @@ mgu.run({
 
             /** A button: only standing still (the driver's eyes stay on the road while moving). */
             const button = (name, fn) => ui.onClick(name, guard(name, () => {
+                log.info('button ' + name + ' on page ' + ui0.page + (standing() ? '' : ' (moving: waits)'));
                 if (!standing()) { say({ text: 'Na postoju' }, 2500); return; }
                 fn(); changed();
             }));
@@ -156,7 +157,8 @@ mgu.run({
                 ui0.page = PAGE.ranking;
             });
             ui.onVisible(guard('visible', (name, on) => { if (name === 'MAIN' && on) changed(); }));
-            if (ctx.onTab) ctx.onTab(guard('tab', (i) => { ui0.page = i | 0; changed(); }));
+            if (ctx.onTab) ctx.onTab(guard('tab', (i) => { log.info('tab ' + i); ui0.page = i | 0; changed(); }));
+            if (ui.onFocus) ui.onFocus(guard('focus log', (name, on) => log.info('focus ' + name + ' ' + on)));
             if (ctx.onLayout) ctx.onLayout(guard('layout', changed));
             if (ui.onFocus) ui.onFocus(guard('focus', (name, on) => { if (name === 'MAIN' && on) changed(); }));
             settings.onChange(guard('settings', (key) => {
