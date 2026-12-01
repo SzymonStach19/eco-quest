@@ -11,6 +11,11 @@
  *   st.links() -> { <BMW profile id>: player id }, st.link(profileId, playerId) (null unlinks): the driver profiles
  *                (profiles.js), kept in players.json
  *   st.rename(id, name) -> true when the name changed (a BMW profile's name; 1..24 characters)
+ *   st.guest() -> the player every BMW Guest profile shares (or null), st.setGuest(id)
+ *   st.removeEmpty(id) -> true when that player had no trip and is gone (a Guest's player made by mistake); never the
+ *                last player
+ *   st.park() -> the last park { driver, at, soc } or null, st.setPark(p) (null clears): Liga hybrydy's "was the car
+ *                plugged in after you parked it" (league.js), kept in players.json
  *   st.reset(id, nowMs) -> that player starts over (name and profile kept); the old file is kept as
  *                player_<id>.json.reset-<time>, so nothing is lost for good
  */
@@ -70,6 +75,23 @@ function createStore(fs, dir, cfg, log) {
         all: () => reg.players.map((p) => load(p.id)),
         saveRegistry: () => writeJson('players.json', reg),
         links: () => Object.assign({}, reg.links),
+        guest: () => (typeof reg.guest === 'string' && reg.players.some((p) => p.id === reg.guest) ? reg.guest : null),
+        setGuest(id) { if (reg.players.some((p) => p.id === id)) { reg.guest = id; writeJson('players.json', reg); } },
+        removeEmpty(id) {
+            if (reg.players.length < 2 || !reg.players.some((p) => p.id === id)) return false;
+            const st = load(id);
+            if (st.history.length || st.totals.trips) return false;
+            reg.players = reg.players.filter((p) => p.id !== id);
+            Object.keys(reg.links).forEach((k) => { if (reg.links[k] === id) delete reg.links[k]; });
+            if (reg.active === id) reg.active = reg.players[0].id;
+            if (reg.guest === id) delete reg.guest;
+            delete cache[id];
+            try { fs.unlinkSync(file('player_' + id + '.json')); } catch (e) { /* never saved */ }
+            writeJson('players.json', reg);
+            return true;
+        },
+        park: () => (reg.park && typeof reg.park === 'object' && typeof reg.park.driver === 'string' ? Object.assign({}, reg.park) : null),
+        setPark(p) { if (p) reg.park = { driver: p.driver, at: p.at, soc: p.soc }; else delete reg.park; writeJson('players.json', reg); },
         reset(id, now) {
             const p = reg.players.filter((x) => x.id === id)[0];
             if (!p) return false;

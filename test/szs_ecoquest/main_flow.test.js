@@ -2,7 +2,7 @@
 /* main.js end to end: the kit's real Car on a fake signal link, the real cluster-render client against the fake
  * service. It starts with no data and draws the Start page; driving starts a trip; a high recuperation needle puts the
  * indicator on the cluster (one image layer, made visible) and it goes once the needle drops; the buttons wait while
- * moving; P ends the trip; the drivers setting adds a driver and the driver button switches; exit closes the layer. */
+ * moving; P ends the trip; there is no driver button (the BMW profile picks the player); exit closes the layer. */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -38,7 +38,7 @@ async function start() {
     const drawn = [];
     const ctx = {
         settings, log, dataDir, spec: SPEC,
-        signals: { watch: (iface, inst, h) => { watched.push(iface + '@' + inst); (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
+        signals: { watch: (iface, inst, h) => { watched.push(iface + '@' + inst); (subs[iface] = subs[iface] || []).push(h); (subs[iface + '@' + inst] = subs[iface + '@' + inst] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
         ui: { isVisible: () => true, onVisible: () => {}, onClick: (n, fn) => { clicks[n] = fn; }, image: () => Promise.resolve(), open: () => Promise.resolve() },
         loop: () => {}, theme: () => themes.theme('m_tricolour'),
         canvas: (w, h) => {
@@ -108,30 +108,34 @@ module.exports = [
             r.feed(I.VI, 'statusGearboxDrive', { statusActualStageDrive: 'P' });
             r.car.kmh = null;
             await until(() => r.lines.some((l) => /trip ended \(P\)/.test(l)), 3000, 'the trip ended in P');
-            r.settings.set('drivers', 2);
-            r.clicks.BTN_DRIVER();
-            await until(() => r.lines.some((l) => /driver: p2/.test(l)), 2000, 'the second driver');
-            assert.ok(JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).active === 'p2');
+            assert.strictEqual(r.clicks.BTN_DRIVER, undefined, 'no "Zmień kierowcę": the BMW profile picks the player');
             r.settings.set('reset', 'yes');
             await until(() => r.lines.some((l) => /^reset: p/.test(l)), 2000, 'the reset');
             assert.strictEqual(r.settings.get('reset'), 'no', 'the choice goes back to Nie');
+            // Sortuj: the ranking, then by earnings, then Liga hybrydy
+            r.clicks.BTN_SORT(); r.clicks.BTN_SORT(); r.drawn.length = 0; r.clicks.BTN_SORT();
+            await until(() => r.drawn.some((x) => /^Liga hybrydy/.test(x)), 2000, 'Liga hybrydy on screen');
 
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
-    ['main: the BMW profile picks the driver; outside ECO PRO no coasting reaches the cluster', async () => {
+    ['main: every BMW profile is a player named after it; outside ECO PRO no coasting reaches the cluster', async () => {
         const r = await start();
         try {
             await until(() => r.drawn.length > 10, 2000, 'the Start page');
-            r.settings.set('drivers', 2);
+            const reg = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8'));
             r.feed(I.SM, 'currentUserAccountReference', 'profileA');
+            await until(() => r.watched.indexOf(I.ACC + '@profileA') >= 0, 2000, 'the name of profile A asked for');
+            r.feed(I.ACC + '@profileA', 'name', { name: 'Szymon' });
+            await until(() => reg().players.some((p) => p.id === 'p1' && p.name === 'Szymon'), 2000, 'p1 called Szymon');
             r.feed(I.SM, 'currentUserAccountReference', { currentUserAccountReference: 'profileB' });
-            await until(() => r.lines.some((l) => /driver p2 for BMW profile profileB/.test(l)), 2000, 'p2 for profile B');
-            assert.ok(r.watched.indexOf(I.ACC + '@profileB') >= 0, 'the profile name asked for: ' + r.watched.join(','));
-            r.feed(I.ACC, 'name', { name: 'Ola' });
-            await until(() => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).players.some((p) => p.name === 'Ola'), 2000, 'p2 called Ola');
+            await until(() => r.watched.indexOf(I.ACC + '@profileB') >= 0, 2000, 'the name of profile B asked for');
+            r.feed(I.ACC + '@profileB', 'name', { name: 'Ola' });
+            await until(() => reg().players.some((p) => p.id === 'p2' && p.name === 'Ola') && reg().active === 'p2', 2000, 'a new player Ola drives');
+            await until(() => r.drawn.some((x) => /Jedzie: Ola/.test(x)), 2000, 'told on screen');
             r.feed(I.SM, 'currentUserAccountReference', 'profileA');
-            await until(() => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8')).active === 'p1', 2000, 'p1 back for profile A');
+            await until(() => reg().active === 'p1', 2000, 'p1 back for profile A');
+            assert.strictEqual(reg().players.length, 2);
             r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 23 });
             await until(() => r.lines.some((l) => /driving mode: PHEV_SPORT_PLUS \(no coasting\)/.test(l)), 2000, 'the mode logged');
             r.car.kmh = 60; r.car.recup = 0;

@@ -36,7 +36,24 @@ module.exports = Object.freeze({
     },
     streak: { minKm: 3, minScore: 50, perDay: 0.05, maxDays: 20 },   // multiplier 1 + perDay x days (at most maxDays)
     wallet: { fuelPrice: 6.5, elecPrice: 1.0, baseL100: 9.5, evKwh100: 24 },   // defaults of the settings (PLN, l/100 km, kWh/100 km)
-    players: { max: 5 },
+    players: { max: 5 },        // one player per BMW profile (profiles.js), at most this many
+    profiles: { nameWaitMs: 10000 },   // a new profile's player waits this long for its name, then gets "Kierowca N"
+    // Liga hybrydy (league.js; the rules in ZASADY.md): monthly, its own points, no XP
+    league: {
+        evKmPts: 1,             // points per electric km
+        plugPts: 10,            // the car you parked was plugged in before the next drive
+        plugMinPct: 3,          // ...seen as the HV charge up by this much between the two trips
+        chanceBelowPct: 80,     // a park counts as a chance to plug in only under this charge...
+        minParkMin: 60,         // ...and when the car stood at least this long
+        emptyPts: 15,           // left an empty battery (at or under emptyPct, not charged) to someone else...
+        emptyPct: 15,
+        emptyParkH: 6,          // ...after a park this long (overnight)
+        usableKwh: 21,          // X5 xDrive45e: ~24 kWh gross, ~21 kWh usable [U]
+        chargeLoss: 1.1,        // energy from the wall per kWh in the battery (charging losses)
+        per100MinKm: 20,        // the cost per 100 km shows from this many km in the month
+        fuelOk: [1, 120],       // KombiIF fluidLevelFuelTank, litres: a value outside is no value
+        sleepGapMs: 600000,     // no car sample this long: the car slept, the charge / tank known before are dropped
+    },
     // the cluster's indicator (kombi.js): one image layer on cluster-render's `panel` target (1920 x 720). Where it sits
     // is a guess from a photo of the cluster [U]: centred in the gap between the dials' bottom lines, above the street
     // name; the setting "Pozycja na zegarach" moves it up or down on the car

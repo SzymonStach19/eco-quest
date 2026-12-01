@@ -76,16 +76,39 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
 
 - **Sezon:** miesięczny licznik XP i zarobionych.
 - **Duch:** porównanie z Twoją najlepszą trasą o podobnej długości (±15 %).
-- **Ranking:** do 5 graczy, domyślnie sortowany po XP z sezonu, z przełączeniem na zarobione w miesiącu. Liczbę kierowców
-  ustawiasz w ustawieniach, a przycisk **Zmień kierowcę** przełącza, kto jedzie (tylko między trasami). Trasa liczy się
-  kierowcy, który ją zaczął. Z ustawieniem **Kierowca wg profilu BMW** kierowcę wybiera zalogowany profil BMW: nowy
-  profil dostaje aktywnego kierowcę (jeśli nie ma jeszcze profilu) albo pierwszego wolnego, a kierowca bierze nazwę
-  profilu. **Zmień kierowcę** zapamiętuje wybór dla zalogowanego profilu. Zmiana profilu w trakcie trasy działa po trasie.
-  Profil Gościa nie dostaje własnego kierowcy: jeździ ten, kto jechał przed nim.
+- **Ranking:** do 5 graczy, domyślnie sortowany po XP z sezonu; **Sortuj** przełącza na zarobione w miesiącu, potem na
+  **Ligę hybrydy** (niżej) i z powrotem.
+- **Gracze = profile BMW:** każdy profil kierowcy w aucie to osobny gracz z nazwą profilu. Gracz powstaje sam, gdy
+  profil pierwszy raz się zaloguje (auto podaje tylko zalogowany profil, nie listę wszystkich, więc gracze dochodzą po
+  kolei). Jeździ ten, kto jest zalogowany; trasa liczy się graczowi, który ją zaczął, a zmiana profilu w trakcie trasy
+  działa po trasie. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”. Gracz sprzed tej zmiany (bez profilu)
+  przechodzi z całym postępem na pierwszy zalogowany profil. Bez sygnału profili gra działa z jednym graczem.
 - **Wyzeruj postęp kierowcy** (ustawienia): kierowca, który jedzie, zaczyna od nowa (nazwa i profil zostają). Nie w trakcie
   trasy.
 - **Pasek poziomu w trakcie jazdy:** punkty trasy pokazują się na pasku od razu (z mnożnikiem serii), z dopiskiem
   „w tym +N XP z tej trasy”. Na konto trafiają po trasie, razem z wyzwaniami i nagrodami.
+
+## Liga hybrydy
+
+Osobna, miesięczna rywalizacja: kto najlepiej wykorzystuje to, że auto jest hybrydą plug-in. Ma własne punkty i nie
+zmienia XP ani rang. Widać ją w rankingu po dwukrotnym **Sortuj**. Nowy miesiąc zaczyna od zera, poprzednie zostają
+zapisane (rok wstecz).
+
+- **+1 pkt za każdy km na prądzie** (silnik spalinowy wyłączony).
+- **+10 pkt za podłączenie:** aplikacja zapamiętuje, z jakim naładowaniem baterii HV auto zostało zaparkowane i kto nim
+  jechał. Przy następnej trasie (każdego kierowcy) sprawdza naładowanie na starcie: wyższe o co najmniej 3 % = auto było
+  ładowane, punkty dostaje ten, kto je zaparkował. Postój liczy się jako okazja do podłączenia, gdy trwał co najmniej
+  godzinę, a bateria miała mniej niż 80 %. W tabeli: „podłączenia / okazje”.
+- **-15 pkt za pustą baterię zostawioną innym:** zaparkowałeś z baterią na 15 % albo mniej, nikt jej nie naładował, a po
+  co najmniej 6 godzinach (noc) pojechał ktoś inny.
+- **zł / 100 km** (bez punktów, dla porównania): prąd = zużyte procenty baterii × 21 kWh × 1,1 (straty ładowania) ×
+  cena prądu; paliwo = ubytek w baku (z sygnału poziomu paliwa) × cena paliwa. Bez poziomu paliwa paliwo jest liczone
+  z km na silniku spalinowym i spalania z ustawień. Pokazuje się od 20 km w miesiącu.
+
+Wszystkie liczby są w `config.js` → `league`. Pojemność baterii (21 kWh) i sygnał poziomu paliwa
+(`KombiIF.statusRangeTankStatus`) są do sprawdzenia na aucie (w logu: `fuel level: …`, `league: …`).
+
+![Liga hybrydy](docs/7-liga-hybrydy.png)
 
 ## Zegary
 
@@ -107,5 +130,5 @@ zapisuje trasę na dysku, więc po odcięciu zasilania zostanie policzona przy n
 
 ## Bezpieczeństwo
 
-W czasie jazdy punkty liczą się w tle. Przyciski (Dalej, Zmień kierowcę, Sortuj) działają tylko na postoju; w
+W czasie jazdy punkty liczą się w tle. Przyciski (Dalej, Sortuj) działają tylko na postoju; w
 trakcie jazdy pokazują „Na postoju”.

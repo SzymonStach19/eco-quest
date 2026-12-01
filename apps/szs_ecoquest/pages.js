@@ -6,7 +6,8 @@
  * Pure drawing: no I/O, Node 8.
  *
  *   TABS                          the page tabs (the kit's tab bar: G.frame)
- *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, sortBy,
+ *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, sortBy
+ *                                 ('season' | 'earned' | 'league': Liga hybrydy's rows from league.table), league: cfg.league,
  *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, seasonName, toast }
  *   toast(cv, cx, y, e)           a moment on the centre screen (m.toast draws one over the page)
  *   kombiToast(cv, x, y, e, k)    a moment on the cluster, in the style of BMW's own cluster texts
@@ -305,6 +306,7 @@ function achievements(cv, t, m) {
 
 /* ---------- Ranking ---------- */
 function ranking(cv, t, m) {
+    if (m.sortBy === 'league') { league(cv, t, m); return; }
     const rows = m.rank || [], by = m.sortBy === 'earned' ? 'earned' : 'season', y0 = TOP;
     card(cv, M, y0, W - 2 * M, H);
     title(cv, 'Ranking  ·  ' + (m.seasonName || 'ten miesiąc'), M + 28, y0 + 48);
@@ -324,7 +326,38 @@ function ranking(cv, t, m) {
         text(cv, r.streak + ' d', X.streak, y + 41, 20, C.sub, 'right');
         text(cv, r.best, X.best, y + 41, 20, C.sub, 'right');
     });
-    if (rows.length < 2) text(cv, 'Dodaj kierowcę przyciskiem Zmień kierowcę, żeby rywalizować', W / 2, y0 + H - 30, 18, C.faint, 'center');
+    if (rows.length < 2) text(cv, 'Każdy profil BMW to osobny gracz: wsiądź na swoim profilu, żeby dołączyć', W / 2, y0 + H - 30, 18, C.faint, 'center');
+}
+
+/**
+ * Liga hybrydy (the ranking's third view, Sortuj): league points, the month's share of electric km (a bar in M
+ * colours), plug-ins of the chances, empty batteries left to others, the cost per 100 km.
+ */
+function league(cv, t, m) {
+    const rows = m.rank || [], y0 = TOP;
+    card(cv, M, y0, W - 2 * M, H);
+    title(cv, 'Liga hybrydy  ·  ' + (m.seasonName || 'ten miesiąc'), M + 28, y0 + 48);
+    text(cv, 'km na prądzie, podłączanie, koszt', W - M - 28, y0 + 48, 17, C.faint, 'right');
+    const X = { pts: 700, ev: 760, evW: 300, plug: 1250, empty: 1380, cost: W - M - 28 };
+    [['Punkty', X.pts, 'right'], ['Na prądzie', X.ev, 'left'], ['Podłączenia', X.plug, 'right'], ['Pusta bat.', X.empty, 'right'], ['zł / 100 km', X.cost, 'right']]
+        .forEach((h) => text(cv, h[0], h[1], y0 + 96, 16, C.faint, h[2], 'bold'));
+    rows.forEach((r, i) => {
+        const y = y0 + 116 + i * 66, me = r.id === m.me, ti = Math.max(0, Rl.TIERS.findIndex((x) => x.name === r.tier));
+        if (me) cv.roundRect(M + 12, y, W - 2 * M - 24, 62, 16, C.raised);
+        else if (i) hairline(cv, M + 28, y, W - 2 * M - 56);
+        text(cv, r.place, M + 50, y + 44, 34, i === 0 ? C.gold : C.sub, 'center', 'num');
+        if (r.tier) B.rankBadge(cv, M + 112, y + 31, 24, { tier: ti, xp: 1, gate: [1, 1, 1], metal: METAL[ti], mark: r.tier[0], done: true, small: true }, look());
+        text(cv, r.name + (me ? '  (Ty)' : ''), M + 150, y + 28, 22, C.text, 'left', 'bold');
+        text(cv, (r.tier ? r.tier + '  ·  poziom ' + r.level + '  ·  ' : '') + num(Math.round(r.km || 0)) + ' km w miesiącu', M + 150, y + 52, 16, C.sub);
+        text(cv, thousands(r.pts), X.pts, y + 41, 24, r.pts < 0 ? C.bad : C.text, 'right', 'bold');
+        segs(cv, X.ev, y + 25, X.evW - 70, 14, 10, isNum(r.evShare) ? r.evShare : 0, 'M', 4);
+        text(cv, isNum(r.evShare) ? Math.round(r.evShare * 100) + '%' : '-', X.ev + X.evW, y + 41, 20, C.sub, 'right', 'bold');
+        text(cv, r.plugs + ' / ' + r.chances, X.plug, y + 41, 20, r.plugs ? C.accent : C.sub, 'right', 'bold');
+        text(cv, String(r.empty), X.empty, y + 41, 20, r.empty ? C.bad : C.sub, 'right', r.empty ? 'bold' : 'label');
+        text(cv, isNum(r.per100) ? money(r.per100) : '-', X.cost, y + 41, 20, C.sub, 'right');
+    });
+    if (rows.length < 2) text(cv, 'Każdy profil BMW to osobny gracz: wsiądź na swoim profilu, żeby dołączyć', W / 2, y0 + H - 30, 18, C.faint, 'center');
+    else if (m.league) text(cv, '+' + m.league.evKmPts + ' za km na prądzie  ·  +' + m.league.plugPts + ' za podłączenie po postoju  ·  -' + m.league.emptyPts + ' za pustą baterię zostawioną innym', W / 2, y0 + H - 22, 16, C.faint, 'center');
 }
 
 /* ---------- moments as they happen ---------- */

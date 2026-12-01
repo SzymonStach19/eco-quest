@@ -19,14 +19,19 @@ Na HUD (domyślnie) albo na zegarach pojawia się mały wskaźnik żeglowania, o
 - **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
   kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
   odkładany jako `.bad`).
-- **Ekran centralny** (`pages.js`): 6 stron. Przyciski **Dalej**, **Zmień kierowcę** i **Sortuj** działają
-  tylko na postoju.
+- **Ekran centralny** (`pages.js`): 6 stron. Przyciski **Dalej** i **Sortuj** działają
+  tylko na postoju. **Sortuj** w rankingu przełącza: XP sezonu → zarobione → **Liga hybrydy**.
+- **Liga hybrydy** (`league.js`): miesięczna rywalizacja rodziny o km na prądzie, podłączanie auta po postoju (czy
+  bateria była ładowana, widać po naładowaniu na starcie następnej trasy) i koszt 100 km. Zasady w [ZASADY.md](ZASADY.md).
 - **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
   HUD i zegary, Nigdzie. Na zegarach widżet multimediów znika, gdy wskaźnik jest widoczny (robią tak same zegary przy
   `panel`), dlatego domyślny jest HUD. Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
 
-Ustawienia: liczba kierowców, kierowca wg profilu BMW, gdzie pokazywać wskaźnik, pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
+Gracze: **każdy profil BMW to osobny gracz z nazwą profilu**, tworzony sam, gdy profil pierwszy raz się zaloguje
+(`profiles.js`); jeździ ten, kto jest zalogowany. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”.
+
+Ustawienia: gdzie pokazywać wskaźnik, pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
 prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierowcy, który jedzie (stary plik zostaje jako
 `player_<id>.json.reset-<czas>`). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 
@@ -36,6 +41,8 @@ prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierow
   sprawdzić i w razie potrzeby przesunąć ustawieniem **Pozycja na zegarach** albo poprawić `x`/`y` w configu.
 - **Sygnały hybrydy** (`Efficiencytainment2`) mają nazwy pól z Cluster+, sprawdzone na G30 530e, a na X5 45e jeszcze
   nie. Bez nich nie ma żeglowania, odzysku ani kick-down, a reszta gry działa.
+- **Liga hybrydy:** pojemność użyteczna baterii (21 kWh) to szacunek; poziom paliwa (`KombiIF.statusRangeTankStatus`)
+  nie jest jeszcze sprawdzony na X5 (bez niego paliwo liczone jest z km na silniku spalinowym).
 - **Profile BMW:** aplikacja czyta zalogowany profil (`personalization.SessionManager`) i jego nazwę
   (`personalization.UserAccount`), tak jak aplikacja Waze na zegarach. Odczyt nazwy nie jest jeszcze sprawdzony na aucie
   (w logu: `profiles: …`).

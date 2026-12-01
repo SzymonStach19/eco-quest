@@ -1,12 +1,12 @@
 'use strict';
-/* The BMW driver profile picks the driver (profiles.js), the driving mode decoder and no coasting in SPORT / SPORT+. */
+/* Every BMW profile is a player of its own, named after it (profiles.js), the driving mode decoder and no coasting in SPORT / SPORT+. */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cfg = require('../../apps/szs_ecoquest/config');
 const { createStore } = require('../../apps/szs_ecoquest/store');
-const { createProfiles, profileOf } = require('../../apps/szs_ecoquest/profiles');
+const { createProfiles, profileOf, nameOf, guestOf } = require('../../apps/szs_ecoquest/profiles');
 const { decodeDriveMode } = require('../../apps/szs_ecoquest/hybrid');
 const { createTrip } = require('../../apps/szs_ecoquest/trip');
 
@@ -15,7 +15,7 @@ function make(n, dir) {
     const d = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'eq-prof-'));
     const store = createStore(fs, d, cfg, quiet);
     while (store.players().length < n) store.add();
-    const pr = createProfiles({ store, drivers: () => store.players().slice(0, n), log: quiet });
+    const pr = createProfiles({ store, cfg, log: quiet });
     return { d, store, pr };
 }
 
@@ -26,39 +26,6 @@ module.exports = [
         assert.strictEqual(profileOf(''), null);
         assert.strictEqual(profileOf({}), null);
         assert.strictEqual(profileOf('bad id with spaces'), null);
-    }],
-    ['the first profile goes to the active driver, a second to the next free one, and they switch back', () => {
-        const r = make(2);
-        assert.strictEqual(r.pr.seen('A', false), null, 'p1 drives already');
-        assert.strictEqual(r.store.links().A, 'p1');
-        const b = r.pr.seen('B', false);
-        assert.strictEqual(b.id, 'p2'); assert.strictEqual(r.store.active(), 'p2');
-        assert.strictEqual(r.pr.seen('A', false).id, 'p1');
-        assert.strictEqual(r.pr.seen('A', false), null, 'the same again changes nothing');
-    }],
-    ['during a trip the driver changes only when it ends', () => {
-        const r = make(2);
-        r.pr.seen('A', false);
-        assert.strictEqual(r.pr.seen('B', true), null);
-        assert.strictEqual(r.store.active(), 'p1');
-        assert.strictEqual(r.pr.settle().id, 'p2');
-        assert.strictEqual(r.pr.settle(), null);
-    }],
-    ['every driver taken: the new profile stays on the active one, unlinked', () => {
-        const r = make(1);
-        r.pr.seen('A', false);
-        assert.strictEqual(r.pr.seen('B', false), null);
-        assert.strictEqual(r.store.links().B, undefined);
-        assert.strictEqual(r.store.active(), 'p1');
-    }],
-    ['"Zmień kierowcę" moves the signed-in profile to the picked driver, kept on disk', () => {
-        const r = make(3);
-        r.pr.seen('A', false);
-        r.store.setActive('p3'); r.pr.manual('p3');
-        const again = make(3, r.d);
-        assert.strictEqual(again.store.links().A, 'p3');
-        again.store.setActive('p1');
-        assert.strictEqual(again.pr.seen('A', false).id, 'p3');
     }],
     ['driving modes: ECO PRO ones by number or name, the rest not', () => {
         assert.deepStrictEqual(decodeDriveMode({ actualValueModeDrivingExperience: 18 }), { name: 'PHEV_HYBRID_ECO', eco: true });
@@ -80,19 +47,6 @@ module.exports = [
     }],
 ];
 module.exports.push(
-    ['the linked driver takes the BMW profile name, as a string or a record', () => {
-        const { nameOf } = require('../../apps/szs_ecoquest/profiles');
-        assert.strictEqual(nameOf({ name: 'Szymon' }), 'Szymon');
-        assert.strictEqual(nameOf({ firstName: ' Ola ' }), 'Ola');
-        assert.strictEqual(nameOf(''), null);
-        const r = make(2);
-        r.pr.seen('A', false);
-        assert.strictEqual(r.pr.named('A', { name: 'Szymon' }), true);
-        assert.strictEqual(r.store.players()[0].name, 'Szymon');
-        assert.strictEqual(r.store.load('p1').name, 'Szymon');
-        assert.strictEqual(r.pr.named('A', 'Szymon'), false, 'the same name: no change');
-        assert.strictEqual(r.pr.named('B', 'Gość'), false, 'a profile with no driver renames nobody');
-    }]
 );
 module.exports.push(
     ['the level bar moves while driving: the live points as XP, the state untouched', () => {
@@ -136,22 +90,6 @@ module.exports.push(
     }]
 );
 module.exports.push(
-    ['a Guest profile gets no driver: its link is undone and the driver before it drives again', () => {
-        const { guestOf } = require('../../apps/szs_ecoquest/profiles');
-        assert.ok(guestOf('GUEST', null)); assert.ok(guestOf(null, 'Gość')); assert.ok(!guestOf('DRIVER', 'Szymon'));
-        const r = make(2);
-        r.pr.seen('A', false);                                   // p1
-        assert.strictEqual(r.pr.seen('G', false).id, 'p2', 'linked before its type is known');
-        const back = r.pr.guest('G');
-        assert.strictEqual(back.id, 'p1'); assert.strictEqual(r.store.active(), 'p1');
-        assert.strictEqual(r.store.links().G, undefined);
-        assert.strictEqual(r.pr.named('G', 'Gość'), false, 'no renaming for a guest');
-        assert.strictEqual(r.pr.seen('A', false), null);
-        assert.strictEqual(r.pr.seen('G', false), null, 'a guest again: nothing changes');
-        assert.strictEqual(r.store.active(), 'p1');
-        r.pr.manual('p2');
-        assert.strictEqual(r.store.links().G, undefined, 'a pick never links the guest');
-    }],
     ['reset: the driver starts over, the old file kept aside, the name kept', () => {
         const Pg = require('../../apps/szs_ecoquest/progress');
         const r = make(1);
@@ -179,5 +117,94 @@ module.exports.push(
         assert.strictEqual(made[0].y, cfg.hud.y - 50);
         out.setHudOffset(50);
         assert.ok(sets.some((s) => s[0] === 'hud' && s[1].y === cfg.hud.y + 50));
+    }]
+);
+module.exports.push(
+    ['a new profile waits for its name: the first takes over the player from before, the next ones get new players', () => {
+        const r = make(1);
+        assert.strictEqual(r.pr.seen('A', false, 0), null, 'waits for the name');
+        assert.strictEqual(r.store.links().A, undefined);
+        assert.strictEqual(r.pr.named('A', { name: 'Szymon' }, false, 100), null, 'p1 drives already: no switch');
+        assert.strictEqual(r.store.links().A, 'p1'); assert.strictEqual(r.store.players()[0].name, 'Szymon');
+        r.pr.seen('B', false, 200);
+        const b = r.pr.named('B', 'Ola', false, 300);
+        assert.deepStrictEqual(b, { id: 'p2', name: 'Ola' });
+        assert.strictEqual(r.store.players().length, 2); assert.strictEqual(r.store.active(), 'p2');
+        assert.strictEqual(r.pr.seen('A', false, 400).id, 'p1', 'a known profile switches at once');
+        assert.strictEqual(r.pr.seen('A', false, 500), null, 'the same again changes nothing');
+        assert.strictEqual(r.pr.named('A', 'Szymon S.', false, 600), null);
+        assert.strictEqual(r.store.load('p1').name, 'Szymon S.', 'a renamed profile renames its player');
+        const again = make(0, r.d);
+        assert.strictEqual(again.store.links().B, 'p2', 'kept on disk');
+    }],
+    ['no name in time: the player is made anyway after nameWaitMs', () => {
+        const r = make(1);
+        r.pr.named('A', 'Szymon', false, 0); r.pr.seen('A', false, 0);
+        r.pr.seen('B', false, 1000);
+        assert.strictEqual(r.pr.settle(1000 + cfg.profiles.nameWaitMs - 1), null);
+        const b = r.pr.settle(1000 + cfg.profiles.nameWaitMs);
+        assert.strictEqual(b.id, 'p2'); assert.strictEqual(r.store.links().B, 'p2');
+    }],
+    ['during a trip the switch waits for its end', () => {
+        const r = make(1);
+        r.pr.named('A', 'Szymon', false, 0); r.pr.seen('A', false, 0);
+        r.pr.named('B', 'Ola', false, 0);
+        assert.strictEqual(r.pr.seen('B', true, 10), null);
+        assert.strictEqual(r.store.active(), 'p1');
+        assert.strictEqual(r.pr.settle(20).id, 'p2');
+        assert.strictEqual(r.pr.settle(30), null);
+    }],
+    ['every Guest profile shares one player "Gość"; one found out late joins it and its empty player goes', () => {
+        assert.ok(guestOf('GUEST', null)); assert.ok(guestOf(null, 'Gość')); assert.ok(!guestOf('DRIVER', 'Szymon'));
+        assert.strictEqual(nameOf({ firstName: ' Ola ' }), 'Ola'); assert.strictEqual(nameOf(''), null);
+        const r = make(1);
+        r.pr.named('A', 'Szymon', false, 0); r.pr.seen('A', false, 0);
+        r.pr.seen('G1', false, 10);
+        assert.strictEqual(r.pr.named('G1', 'Gość', true, 20).name, 'Gość');
+        const g = r.store.guest();
+        assert.ok(g); assert.strictEqual(r.store.links().G1, g);
+        r.pr.seen('A', false, 30);
+        r.pr.seen('G2', false, 40);
+        r.pr.named('G2', 'Gast', false, 50);                     // its name came first: looks like a driver...
+        const made = r.store.links().G2;
+        r.pr.named('G2', null, true, 60);                         // ...then its type says Guest
+        assert.strictEqual(r.store.links().G2, g, 'joins the guests');
+        assert.ok(!r.store.players().some((p) => p.id === made) || made === g, 'the empty player is gone');
+        assert.strictEqual(r.store.players().filter((p) => p.name === 'Gość').length, 1);
+    }],
+    ['at the most players a new profile drives as the active player', () => {
+        const r = make(1);
+        for (let i = 0; i < cfg.players.max; i++) { r.pr.seen('P' + i, false, i * 10); r.pr.named('P' + i, 'K' + i, false, i * 10 + 1); }
+        assert.strictEqual(r.store.players().length, cfg.players.max);
+        const was = r.store.active();
+        r.pr.seen('X', false, 1000); r.pr.named('X', 'Za dużo', false, 1001);
+        assert.strictEqual(r.store.players().length, cfg.players.max);
+        assert.strictEqual(r.store.active(), was);
+    }],
+    ['the guests never take a player with someone\'s progress; a late Guest gives back the name it took', () => {
+        const Pg = require('../../apps/szs_ecoquest/progress');
+        const r = make(2);                                         // p1, p2 from before profiles, p2 with trips
+        const st2 = r.store.load('p2'); st2.totals.trips = 5; r.store.save(st2); r.store.rename('p2', 'Kierowca 2');
+        r.pr.named('A', 'Szymon', false, 0); r.pr.seen('A', false, 0);          // A takes the active p1
+        r.pr.seen('G', false, 10); r.pr.named('G', 'Gość', true, 11);
+        assert.notStrictEqual(r.store.links().G, 'p2', 'not the player with progress');
+        assert.strictEqual(r.store.load('p2').name, 'Kierowca 2');
+        const s = make(2);
+        const t2 = s.store.load('p2'); t2.totals.trips = 5; s.store.save(t2); s.store.rename('p2', 'Ola stara');
+        s.pr.named('A', 'Szymon', false, 0); s.pr.seen('A', false, 0);
+        s.pr.seen('X', false, 10); s.pr.named('X', 'Gast', false, 11);       // a Guest that looked like a driver: takes p2...
+        assert.strictEqual(s.store.links().X, 'p2');
+        s.pr.named('X', null, true, 12);                                       // ...then its type says Guest
+        assert.strictEqual(s.store.load('p2').name, 'Ola stara', 'p2 gets its old name back');
+        assert.notStrictEqual(s.store.links().X, 'p2', 'and the guest a player of its own');
+        assert.strictEqual(s.store.players().filter((p) => p.name === 'Gość').length, 1);
+        assert.ok(Pg);
+    }],
+    ['a profile with no room never renames someone else\'s player', () => {
+        const r = make(1);
+        for (let i = 0; i < cfg.players.max; i++) { r.pr.seen('P' + i, false, i * 10); r.pr.named('P' + i, 'K' + i, false, i * 10 + 1); }
+        r.pr.seen('X', false, 1000); r.pr.named('X', 'Intruz', false, 1001); r.pr.settle(99999);
+        assert.ok(!r.store.players().some((p) => p.name === 'Intruz'));
+        assert.strictEqual(r.store.links().X, undefined);
     }]
 );
