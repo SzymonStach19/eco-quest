@@ -2,7 +2,7 @@
   "id": "szs_ecoquest",
   "title": "Eco Quest",
   "description": "Gra w ekologiczną jazdę dla hybryd plug-in: punkty za płynne hamowanie, łagodne ruszanie, żeglowanie i km na prądzie; rangi, wyzwania, seria, osiągnięcia, ranking kierowców, Liga hybrydy (km na prądzie, podłączanie, koszt 100 km) i ile zaoszczędziłeś. Na HUD albo zegarach mały wskaźnik żeglowania i odzysku energii",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAEQ",

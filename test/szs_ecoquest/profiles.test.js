@@ -208,3 +208,27 @@ module.exports.push(
         assert.strictEqual(r.store.links().X, undefined);
     }]
 );
+module.exports.push(
+    ['the top level of a rank: it fills as any other, waits only once full, and the rank moves on only then', () => {
+        const Pg = require('../../apps/szs_ecoquest/progress'), Rl = require('../../apps/szs_ecoquest/rules');
+        const upTo = (L) => { let x = 0; for (let i = 1; i < L; i++) x += Rl.xpForLevel(i); return x; };
+        const realGate = Rl.gateMet, now = Date.now();
+        try {
+            Rl.gateMet = () => false;
+            const s = Pg.newPlayer('p1', 'Kierowca 1', now);
+            s.xp = upTo(5) + Math.round(Rl.xpForLevel(5) / 2);       // halfway through level 5
+            let v = Pg.view(s, cfg, now);
+            assert.deepStrictEqual([v.level, v.atTop, v.waiting], [5, false, 0], 'level 5 still filling: no "XP czeka"');
+            s.xp = upTo(6) + 300;                                     // level 5 full, 300 XP past it
+            v = Pg.view(s, cfg, now);
+            assert.deepStrictEqual([v.level, v.atTop, v.waiting, v.tierIndex], [5, true, 300, 0]);
+            Rl.gateMet = () => true;
+            s.xp = upTo(5) + 10;                                      // the gate met, level 5 not full: no Brąz yet
+            assert.strictEqual(Pg.levelState(s, Rl.dayKey(now)).tier, 0);
+            s.xp = upTo(6) + 300;
+            const ls = Pg.levelState(s, Rl.dayKey(now));
+            assert.strictEqual(ls.tier, 1, 'Brąz once level 5 is full');
+            assert.strictEqual(ls.lv.level, 6, 'at level 6 with what waited');
+        } finally { Rl.gateMet = realGate; }
+    }]
+);

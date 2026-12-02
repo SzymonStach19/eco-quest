@@ -162,7 +162,7 @@ class Display {
         // mgu-render/1 for every app that draws no pixel images (Doom: "chrome": false)
         const native = this.screen.chrome !== false && process.env.MGU_RENDERD_PROTO !== 'upstream';
         const gpu = this.gpu = new RenderClient(this.spec.id, this.log, Object.assign({ native }, file ? { file } : {}));
-        gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); });
+        gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); this._controllerCheck(gpu); });
         gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this.tickHandlers.forEach((fn) => fn()); } });
         gpu.on('close', () => { if (this.gpu === gpu) { clearTimeout(this.frontTimer); this.blocked = false; this._lost(); } });
         gpu.on('stats', (s) => { this.gpuStats = s; });
@@ -194,6 +194,24 @@ class Display {
         if (this.grabbing) gpu.grab(true);
     }
 
+    /**
+     * The renderer says at READY whether it can hand this app the iDrive controller. Seen on the car: right after a
+     * Store update the app's new process came up and READY said no for good (the knob stayed dead until the next
+     * start). mgu-render answers it at each READY: the HMI has the gate library and its controller socket is free
+     * (another renderer may hold it a moment). So a "no" is asked again: the connection is dropped and the client
+     * connects again (3 s later), every 10 s for a minute; then it stops (a car without the gate says no for good).
+     */
+    _controllerCheck(gpu) {
+        clearTimeout(this.ctlTimer); this.ctlTimer = null;
+        if (!gpu.native || !gpu.info || gpu.info.controller) { if (this.ctlTries) this.log.info('display: the renderer has the controller for us now'); this.ctlTries = 0; return; }
+        const n = this.ctlTries = (this.ctlTries || 0) + 1, wait = 10000;
+        if (n > 6) { if (n === 7) this.log.warn('display: still no controller from the renderer - not asking again until the app starts again'); return; }
+        if (n === 1) this.log.warn('display: the renderer has no controller for us - asking again every 10 s for a minute');
+        this.ctlTimer = setTimeout(() => {
+            this.ctlTimer = null;
+            if (this.gpu === gpu && gpu.sock && gpu.info && !gpu.info.controller) gpu.sock.destroy();
+        }, wait);
+    }
     /** the iDrive controller to this app alone while on (GPU renderer + mgu-inputgate.so needed) */
     grab(on) {
         this.grabbing = !!on;

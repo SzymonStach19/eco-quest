@@ -135,6 +135,17 @@ function tierLine(cv, cx, y, v) {
     text(cv, v.nextTier, x0 + a + arrow, y, fs, METAL[v.tierIndex + 1] || C.sub, 'left', 'bold');
 }
 
+/**
+ * At the top level of a rank the level waits for the gate: what is left to do (its conditions met so far) and, once
+ * XP has gathered past the level, how much of it flows on when the gate opens. Never "0 XP czeka".
+ */
+function gateNote(v) {
+    const g = v.gate || [], done = g.filter((c) => c.done).length;
+    if (!v.nextTier) return 'najwyższy poziom rangi';
+    const left = done + ' z ' + g.length + ' warunków';
+    return v.waiting > 0 ? thousands(v.waiting) + ' XP czeka  ·  ' + left : 'do rangi ' + v.nextTier + ': ' + left;
+}
+
 /* ---------- Start ---------- */
 function home(cv, t, m) {
     const v = m.v, y0 = TOP, cw = (W - 2 * M - 2 * GAP) / 3;
@@ -146,7 +157,7 @@ function home(cv, t, m) {
     text(cv, v.level, M + 28, y0 + 214, 120, C.text, 'left', 'num');
     const r = M + cw - 28;
     text(cv, thousands(v.into) + ' / ' + thousands(v.need) + ' XP', r, y0 + 168, 22, C.text, 'right', 'bold');
-    text(cv, v.atTop ? thousands(v.waiting) + ' XP czeka na próg' : 'jeszcze ' + thousands(v.need - v.into) + ' XP do poziomu ' + (v.level + 1), r, y0 + 200, 18, v.atTop ? C.gold : C.sub, 'right');
+    text(cv, fit(cv, v.atTop ? gateNote(v) : 'jeszcze ' + thousands(v.need - v.into) + ' XP do poziomu ' + (v.level + 1), cw - 56 - 150, 18), r, y0 + 200, 18, v.atTop ? C.gold : C.sub, 'right');
     segs(cv, M + 28, y0 + 240, cw - 56, 16, 20, v.atTop ? 1 : v.into / v.need, v.atTop ? C.gold : 'M');
     if (v.liveXp > 0) text(cv, 'w tym +' + thousands(v.liveXp) + ' XP z tej trasy', M + 28, y0 + 284, 16, M_LIGHT);
     hairline(cv, M + 28, y0 + 300, cw - 56);
@@ -252,7 +263,7 @@ function tiers(cv, t, m) {
     } else {
         const done = v.gate.filter((c) => c.done).length;
         title(cv, 'Do rangi ' + v.nextTier, x1 + 28, y0 + 48);
-        text(cv, done + ' z ' + v.gate.length + (v.atTop ? '   ·   ' + thousands(v.waiting) + ' XP czeka' : ''), x1 + w1 - 28, y0 + 48, 19, done === v.gate.length ? C.accent : C.sub, 'right', 'bold');
+        text(cv, done + ' z ' + v.gate.length + (v.atTop && v.waiting > 0 ? '   ·   ' + thousands(v.waiting) + ' XP czeka' : ''), x1 + w1 - 28, y0 + 48, 19, done === v.gate.length ? C.accent : C.sub, 'right', 'bold');
         v.gate.forEach((c, i) => {
             const y = y0 + 98 + i * 42;
             check(cv, x1 + 44, y - 7, 12, c.done);

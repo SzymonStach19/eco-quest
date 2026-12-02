@@ -79,7 +79,8 @@ function levelState(s, today) {
     const ups = [];
     for (;;) {
         const tier = Rl.TIERS[t], lv = Rl.levelOf(s.xp, tier.to);
-        if (t < Rl.TIERS.length - 1 && lv.level >= tier.to && Rl.gateMet(tier, s, today)) { t++; ups.push(t); continue; }
+        // the next rank once the rank's top level is full (lv.capped) and the gate is met
+        if (t < Rl.TIERS.length - 1 && lv.capped && Rl.gateMet(tier, s, today)) { t++; ups.push(t); continue; }
         return { tier: t, lv, ups };
     }
 }
@@ -193,7 +194,8 @@ function view(s, cfg, now) {
     repair(s, cfg);
     ensurePeriods(s, now);
     const day = Rl.dayKey(now), ls = levelState(s, day), tier = Rl.TIERS[ls.tier], lv = ls.lv;
-    const atTop = isNum(tier.to) && lv.level >= tier.to && tier.to !== Infinity;
+    // the level stands (its XP waiting) only once the rank's top level is full
+    const atTop = tier.to !== Infinity && lv.capped;
     const gate = tier.gate ? Rl.gateOf(tier, s, day) : null;
     return {
         name: s.name, level: lv.level, into: atTop ? Math.min(lv.into, lv.need) : lv.into, need: lv.need,

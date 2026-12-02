@@ -30,8 +30,9 @@ każde mocne zdarzenie. Trasa krótsza niż 300 m się nie liczy.
 
 ## Rangi i progi
 
-Na górnym poziomie rangi poziom stoi, a XP zbiera się jako „czekające”, dopóki nie spełnisz **wszystkich** warunków
-progu. Potem czekające XP wpada od razu.
+Górny poziom rangi (np. 5 u Nowicjusza) zapełnia się jak każdy inny. Gdy jest pełny, poziom stoi, a dalsze XP zbiera
+się jako „czekające”, dopóki nie spełnisz **wszystkich** warunków progu. Potem ranga idzie w górę, a czekające XP wpada
+od razu. Na Start widać wtedy, ile XP czeka i ile warunków progu zostało.
 
 Odznaka rangi i poziom to jedno: zewnętrzny pierścień odznaki zapala się z poziomami rangi, a wewnętrzny z warunkami
 progu. Pod odznaką na stronie Start są kroki poziomów rangi (zrobione w kolorach M, obecny wypełnia się XP), na końcu
