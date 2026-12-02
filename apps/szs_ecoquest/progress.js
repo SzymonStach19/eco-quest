@@ -159,8 +159,11 @@ function applyTrip(s, trip, cfg, prices, now) {
     // achievements (after everything else, so the tier and the totals are current)
     rep.ach = checkAchievements(s, trip, now);
     // the trip into the history (newest first)
-    s.history.unshift({ at: trip.endMs || now, km: round2(trip.km), evKm: round2(trip.evKm), score: trip.score, xp: gained, smooth: trip.smooth,
-        hard: trip.hard + trip.hardLaunch + trip.kicks, regenKwh: round2(trip.regenKwh), pln: rep.pln });
+    // the trip as the Trasa page shows it after the drive (hard: every hard moment; hardStops, hardLaunch, kicks apart)
+    s.history.unshift({ at: trip.endMs || now, km: round2(trip.km), evKm: round2(trip.evKm), score: trip.score, xp: gained, points: trip.points,
+        smooth: trip.smooth, stops: trip.stops, slows: trip.slows, gentle: trip.gentle, launches: trip.launches,
+        hard: trip.hard + trip.hardLaunch + trip.kicks, hardStops: trip.hard, hardLaunch: trip.hardLaunch, kicks: trip.kicks,
+        coastSec: Math.round(trip.coastSec || 0), regenKwh: round2(trip.regenKwh), pln: rep.pln });
     if (s.history.length > cfg.trips.historyKeep) s.history.length = cfg.trips.historyKeep;
     rep.xp = gained;
     return rep;

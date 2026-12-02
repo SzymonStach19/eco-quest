@@ -53,7 +53,7 @@ function createTrip(cfg, startMs) {
         const c = s.coast;
         s.coast = null;
         if (!c || c.sec < C.coastMinSec) return;
-        ev(out, 'coast', Math.round(c.sec * C.pts.coastPerSec), 'Toczenie się ' + Math.round(c.sec) + ' s');
+        ev(out, 'coast', Math.round(c.sec * C.pts.coastPerSec), 'Żeglowanie ' + Math.round(c.sec) + ' s');
     }
 
     function feed(x, t) {

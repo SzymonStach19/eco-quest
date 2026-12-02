@@ -212,12 +212,18 @@ function trip(cv, t, m) {
     const x2 = x1 + w1 + GAP, w2 = W - M - x2;
     card(cv, x2, y0, w2, H);
     title(cv, 'Szczegóły', x2 + 28, y0 + 48);
-    const rows = [['Dystans', num(Math.round((s.km || 0) * 10) / 10) + ' km'], ['Na prądzie', num(Math.round((s.evKm || 0) * 10) / 10) + ' km'],
-        ['Odzyskana energia', (s.regenKwh || 0).toFixed(2).replace('.', ',') + ' kWh'], ['Płynne zatrzymania', (s.smooth || 0) + ' z ' + ((s.stops || 0) + (s.slows || 0))],
-        ['Łagodne ruszenia', (s.gentle || 0) + ' z ' + (s.launches || 0)], ['Mocne zdarzenia', String((s.hard || 0) + (s.hardLaunch || 0) + (s.kicks || 0))]];
+    // "a z b" only when the count it is out of is known (a trip saved before 0.1.5 kept only the first number)
+    const of = (a, b) => (isNum(b) ? (a || 0) + ' z ' + b : String(a || 0));
+    const km1 = (x) => num(Math.round((x || 0) * 10) / 10) + ' km';
+    const rows = [['Dystans', km1(s.km)], ['Na prądzie', km1(s.evKm)],
+        ['Odzyskana energia', (s.regenKwh || 0).toFixed(2).replace('.', ',') + ' kWh'],
+        ['Żeglowanie', isNum(s.coastSec) ? Math.round(s.coastSec) + ' s' : '–'],
+        ['Płynne hamowania', of(s.smooth, isNum(s.stops) ? s.stops + (s.slows || 0) : null)],
+        ['Łagodne ruszenia', of(s.gentle, s.launches)],
+        ['Ostre manewry', String((s.hard || 0) + (s.hardLaunch || 0) + (s.kicks || 0))]];
     rows.forEach((r, i) => {
-        const y = y0 + 102 + i * 44;
-        if (i) hairline(cv, x2 + 28, y - 30, w2 - 56);
+        const y = y0 + 100 + i * 40;
+        if (i) hairline(cv, x2 + 28, y - 27, w2 - 56);
         text(cv, r[0], x2 + 28, y, 19, C.sub);
         text(cv, r[1], x2 + w2 - 28, y, 20, C.text, 'right', 'bold');
     });

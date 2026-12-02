@@ -171,10 +171,17 @@ mgu.run({
                 if (ui0.toast && now >= ui0.toastUntil) ui0.toast = null;
                 return {
                     v, me, parked: standing(), achPage: ui0.achPage, sortBy: ui0.sortBy, toast: ui0.toast,
-                    trip: { live, last: st.history[0] ? Object.assign({ score: st.history[0].score, points: st.history[0].xp }, st.history[0]) : null, events: ss.events() },
+                    trip: { live, last: lastTrip(st.history[0]), events: ss.events() },
                     rank: rankRows(list, now), league: cfg.league, seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
                 };
+            }
+            /** The last trip as the Trasa page reads a live one: its own points (XP before 0.1.5), hard moments apart. */
+            function lastTrip(h) {
+                if (!h) return null;
+                const apart = isNum(h.hardStops);
+                return Object.assign({}, h, { points: isNum(h.points) ? h.points : h.xp, hard: apart ? h.hardStops : h.hard,
+                    hardLaunch: apart ? h.hardLaunch : 0, kicks: apart ? h.kicks : 0 });
             }
             const draw = guard('draw', () => {
                 drawQueued = false;

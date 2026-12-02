@@ -15,11 +15,11 @@ osiągnięcia, wyzwania, nagrody), więc każdą można zmienić jedną linijką
 | Łagodne ruszanie | 0→50 km/h, maks. 0,18 g | +15 |
 | Ruszanie | 0,18–0,32 g | +5 |
 | Ostre ruszanie | ponad 0,32 g | −8 |
-| Toczenie się | tylko w ECO PRO, ponad 20 km/h, bez mocy i hamowania, 3 s+ | +1 / s |
+| Żeglowanie | tylko w ECO PRO, ponad 20 km/h, bez mocy i hamowania, 3 s+ | +1 / s |
 | Jazda na prądzie | silnik spalinowy wyłączony | +2 / 100 m |
 | Kick-down | pełna moc albo ponad 0,4 g | −5 (raz na 10 s) |
 
-**Ocena trasy 0–100:** 40 % płynne hamowanie, 20 % łagodne ruszanie, 25 % jazda na prądzie, 15 % toczenie się, −4 za
+**Ocena trasy 0–100:** 40 % płynne hamowanie, 20 % łagodne ruszanie, 25 % jazda na prądzie, 15 % żeglowanie, −4 za
 każde mocne zdarzenie. Trasa krótsza niż 300 m się nie liczy.
 
 ## XP, seria, mnożnik

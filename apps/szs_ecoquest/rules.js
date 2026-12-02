@@ -117,7 +117,7 @@ const ACHIEVEMENTS = [
     A('score_90', 'Mistrz eko', 'Trasa z oceną 90+', 'rare', (s, t) => !!t && t.score >= 90),
     A('score_100', 'Perfekcja', 'Trasa z oceną 100', 'epic', (s, t) => !!t && t.score >= 100),
     A('ev_trip_30', 'Daleki zasięg', '30 km na prądzie na jednej trasie', 'rare', (s, t) => !!t && t.evKm >= 30),
-    A('coast_120', 'Szybowiec', '2 minuty toczenia się na jednej trasie', 'rare', (s, t) => !!t && t.coastSec >= 120),
+    A('coast_120', 'Szybowiec', '2 minuty żeglowania na jednej trasie', 'rare', (s, t) => !!t && t.coastSec >= 120),
     A('streak_7', 'Tydzień skupienia', 'Seria 7 dni', 'rare', (s) => (s.streak && s.streak.best) >= 7),
     A('streak_30', 'Żelazny nawyk', 'Seria 30 dni', 'epic', (s) => (s.streak && s.streak.best) >= 30),
     A('night_owl', 'Nocny marek', 'Dobra trasa między północą a 4:00', 'rare', (s, t) => !!t && t.startHour < 4 && t.score >= 60),
@@ -152,7 +152,7 @@ const C = (id, text, goal, metric) => ({ id, text, goal, metric });
 const DAILY = [
     C('d_smooth3', '3 płynne zatrzymania', 3, (t) => t.smooth),
     C('d_ev5', '5 km na prądzie', 5, (t) => t.evKm),
-    C('d_coast60', '60 s toczenia się łącznie', 60, (t) => t.coastSec),
+    C('d_coast60', '60 s żeglowania łącznie', 60, (t) => t.coastSec),
     C('d_score70', 'Trasa z oceną 70+', 1, (t) => (t.score >= 70 ? 1 : 0)),
     C('d_clean5', '5 km+ bez mocnego zdarzenia', 1, (t) => (t.km >= 5 && t.hard + t.hardLaunch + t.kicks === 0 ? 1 : 0)),
     C('d_regen05', 'Odzyskaj 0,5 kWh', 0.5, (t) => t.regenKwh),
@@ -163,7 +163,7 @@ const WEEKLY = [
     C('w_smooth15', '15 płynnych zatrzymań', 15, (t) => t.smooth),
     C('w_regen3', 'Odzyskaj 3 kWh', 3, (t) => t.regenKwh),
     C('w_trips5', '5 tras z oceną 60+', 5, (t) => (t.score >= 60 ? 1 : 0)),
-    C('w_coast600', '10 minut toczenia się łącznie', 600, (t) => t.coastSec),
+    C('w_coast600', '10 minut żeglowania łącznie', 600, (t) => t.coastSec),
 ];
 const REWARD = { daily: 50, allDaily: 50, weekly: 200 };
 

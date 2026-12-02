@@ -98,6 +98,9 @@ module.exports = [
         const v = Pg.view(s, cfg, T0 + 7 * DAY);
         assert.ok(v.earned.total > 0 && v.earned.month > 0 && v.earned.last > 0, 'earned ' + JSON.stringify(v.earned));
         assert.ok(s.history.length === 8 && s.history[0].at > s.history[7].at, 'history newest first');
+        const h = s.history[0];
+        ['stops', 'slows', 'gentle', 'launches', 'hardStops', 'hardLaunch', 'kicks', 'coastSec', 'points'].forEach((k) => assert.ok(typeof h[k] === 'number', 'the last trip keeps ' + k));
+        assert.strictEqual(h.hard, h.hardStops + h.hardLaunch + h.kicks);
         assert.ok(isFinite(reps[7].ghost), 'ghost delta against similar trips');
     }],
     ['streak: a missed day halves it (not to 0); a short or poor trip does not count', () => {
