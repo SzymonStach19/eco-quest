@@ -5,7 +5,8 @@
  * names and limits are taken, the code here is our own), which reads them on a G30 530e. [U] on other PHEVs (X5 45e).
  *
  *   decodeNeedle(x)      Efficiencytainment2.statusPowerRelativHybrid -> { drive, recup } (% of the eDRIVE / CHARGE needle)
- *   decodeSoc(x)         Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %
+ *   decodeSoc(x)         Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %: the raw value counts
+ *                        half percent (0..200; seen on the X5 45e: 109..115 while it charged), more is no value
  *   decodeHvTemp(x, sc)  Efficiencytainment2.statusBatteryTemperature -> C (sc: main.js's scaling, key batteryTemp)
  *   decodeOpMode(x)      Efficiencytainment2.statusOperatingModeHybrid -> the raw mode number (not mapped yet)
  *   decodeErange(x, mi)  KombiIF.displayRangeElectricVehicle -> km (mi: the value comes in miles)
@@ -46,7 +47,7 @@ function decodeNeedle(x) {
 
 function decodeSoc(x) {
     const s = fieldOf(x, 'displayChargingConditionHighVoltageStorage');
-    return isNum(s) && s >= 0 && s <= 100 ? s : null;
+    return isNum(s) && s >= 0 && s <= 200 ? s / 2 : null;
 }
 
 function decodeHvTemp(x, sc) {

@@ -29,7 +29,7 @@ async function until(fn, ms, what) {
 
 async function start() {
     const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '.sock');
-    const watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
+    const frames = [], tabs = {}, watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
     const fake = createFake(sock, (m) => msgs.push(m), null, { lingerMs: 100 });
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
@@ -37,12 +37,13 @@ async function start() {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
     const drawn = [];
     const ctx = {
-        settings, log, dataDir, spec: SPEC,
+        settings, log, dataDir, spec: SPEC, onTab: (fn) => { tabs.fn = fn; },
         signals: { watch: (iface, inst, h) => { watched.push(iface + '@' + inst); (subs[iface] = subs[iface] || []).push(h); (subs[iface + '@' + inst] = subs[iface + '@' + inst] || []).push(h); return Promise.resolve({ iface, available: true, proxy: null, error: null }); } },
         ui: { isVisible: () => true, onVisible: () => {}, onClick: (n, fn) => { clicks[n] = fn; }, image: () => Promise.resolve(), open: () => Promise.resolve() },
         loop: () => {}, theme: () => themes.theme('m_tricolour'),
         canvas: (w, h) => {
             const r = new Recorder(w, h, { textScale: 1 }).reset(), text = r.text.bind(r);
+            frames.push(r);
             r.text = function (s) { drawn.push(String(s)); return text.apply(null, arguments); };
             return r;
         },
@@ -74,7 +75,10 @@ async function start() {
         feed(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round(((car.recup ? -0.1 : 0) * 9.80665 + 65) / 0.002) });
         feed(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(car.kmh / 0.015625) });
     }, 50);
-    return { watched, msgs, lines, clicks, settings, drawn, dataDir, feed, car, fake,
+    // the page's buttons in the last frame drawn (Recorder targets), pressed as a tap or the controller would
+    const press = (key) => { const f = frames[frames.length - 1], t = f && f.targets.filter((x) => x.key === key)[0]; if (!t) throw new Error('no page button ' + key + ' (have ' + frames.slice(-4).map((g) => g.w + 'x' + g.h + ':' + g.targets.map((x) => x.key).join('+')).join(' | ') + ')'); t.run(); };
+    const tab = (i) => tabs.fn(i);
+    return { press, tab, frames, watched, msgs, lines, clicks, settings, drawn, dataDir, feed, car, fake,
         stop: () => new Promise((res) => { clearInterval(timer); process.emit('exit'); fake.close(res); }) };
 }
 /** The indicator layer's visibility as the service last heard it (its layer message, then each set). */
@@ -91,9 +95,13 @@ module.exports = [
             assert.ok(r.drawn.some((s) => /Zarobione/.test(s)), 'Start: ' + r.drawn.slice(0, 12).join(','));
             r.car.kmh = 50;
             await until(() => r.lines.some((l) => /trip started/.test(l)), 3000, 'a trip');
+            assert.deepStrictEqual(Object.keys(r.clicks).sort(), ['BTN_SETTINGS'].filter((k) => r.clicks[k]), 'no bar buttons but Settings');
+            r.drawn.length = 0; r.tab(5);
+            await until(() => r.drawn.some((x) => /^Sortuj: /.test(x)), 2000, 'the ranking page with its buttons');
             r.drawn.length = 0;
-            r.clicks.BTN_NEXT();
+            r.press('sort');
             await until(() => r.drawn.indexOf('Na postoju') >= 0, 2000, 'the moving note');
+            r.tab(0);
             r.car.recup = 45;
             try { await until(() => visibleNow(r.msgs) === true, 3000, 'the indicator shown'); } catch (e) {
                 throw new Error(e.message + ': ' + JSON.stringify(r.msgs.slice(0, 6)).slice(0, 900) + ' | ' + r.lines.filter((l) => /kombi|cluster|trip/.test(l)).join('; '));
@@ -112,9 +120,18 @@ module.exports = [
             r.settings.set('reset', 'yes');
             await until(() => r.lines.some((l) => /^reset: p/.test(l)), 2000, 'the reset');
             assert.strictEqual(r.settings.get('reset'), 'no', 'the choice goes back to Nie');
-            // Sortuj: the ranking, then by earnings, then Liga hybrydy
-            r.clicks.BTN_SORT(); r.clicks.BTN_SORT(); r.drawn.length = 0; r.clicks.BTN_SORT();
-            await until(() => r.drawn.some((x) => /^Liga hybrydy/.test(x)), 2000, 'Liga hybrydy on screen');
+            // the ranking's two buttons: Sortuj goes XP -> earnings, the table button shows Liga hybrydy, whose own
+            // Sortuj goes points -> km on electricity -> cost; each table keeps its own sorting
+            r.drawn.length = 0; r.tab(5);
+            await until(() => r.drawn.some((x) => x === 'Sortuj: XP sezonu'), 2000, 'the ranking by season XP');
+            r.drawn.length = 0; r.press('sort');
+            await until(() => r.drawn.some((x) => x === 'Sortuj: zarobione'), 2000, 'by earnings');
+            r.drawn.length = 0; r.press('table');
+            await until(() => r.drawn.some((x) => /^Liga hybrydy/.test(x)) && r.drawn.some((x) => x === 'Sortuj: punkty'), 2000, 'Liga hybrydy by points');
+            r.drawn.length = 0; r.press('sort');
+            await until(() => r.drawn.some((x) => x === 'Sortuj: km na prądzie'), 2000, 'the league by electric km');
+            r.drawn.length = 0; r.press('table');
+            await until(() => r.drawn.some((x) => x === 'Pokaż ligę hybrydy') && r.drawn.some((x) => x === 'Sortuj: zarobione'), 2000, 'the ranking keeps its sorting');
 
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
@@ -126,8 +143,14 @@ module.exports = [
             const reg = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8'));
             r.feed(I.SM, 'currentUserAccountReference', 'profileA');
             await until(() => r.watched.indexOf(I.ACC + '@profileA') >= 0, 2000, 'the name of profile A asked for');
-            r.feed(I.ACC + '@profileA', 'name', { name: 'Szymon' });
+            // the surname and the first name come apart, in any order and again: the first name wins
+            r.feed(I.ACC + '@profileA', 'firstName', { firstName: 'Szymon' });
+            r.feed(I.ACC + '@profileA', 'name', { name: 'Kowalski' });
+            r.feed(I.ACC + '@profileA', 'firstName', { firstName: 'Szymon' });
+            r.feed(I.ACC + '@profileA', 'name', { name: 'Kowalski' });
             await until(() => reg().players.some((p) => p.id === 'p1' && p.name === 'Szymon'), 2000, 'p1 called Szymon');
+            await wait(100);
+            assert.ok(reg().players.some((p) => p.id === 'p1' && p.name === 'Szymon'), 'not the surname: ' + JSON.stringify(reg().players));
             r.feed(I.SM, 'currentUserAccountReference', { currentUserAccountReference: 'profileB' });
             await until(() => r.watched.indexOf(I.ACC + '@profileB') >= 0, 2000, 'the name of profile B asked for');
             r.feed(I.ACC + '@profileB', 'name', { name: 'Ola' });

@@ -77,8 +77,9 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
 
 - **Sezon:** miesięczny licznik XP i zarobionych.
 - **Duch:** porównanie z Twoją najlepszą trasą o podobnej długości (±15 %).
-- **Ranking:** do 5 graczy, domyślnie sortowany po XP z sezonu; **Sortuj** przełącza na zarobione w miesiącu, potem na
-  **Ligę hybrydy** (niżej) i z powrotem.
+- **Ranking:** do 5 graczy. Na stronie są dwa przyciski: **Pokaż ligę hybrydy / Pokaż ranking** przełącza tabelę, a
+  **Sortuj** sortuje tabelę, która jest na ekranie (ranking: XP sezonu albo zarobione; liga: punkty, km na prądzie albo
+  koszt na 100 km). Każda tabela pamięta swoje sortowanie.
 - **Gracze = profile BMW:** każdy profil kierowcy w aucie to osobny gracz z nazwą profilu. Gracz powstaje sam, gdy
   profil pierwszy raz się zaloguje (auto podaje tylko zalogowany profil, nie listę wszystkich, więc gracze dochodzą po
   kolei). Jeździ ten, kto jest zalogowany; trasa liczy się graczowi, który ją zaczął, a zmiana profilu w trakcie trasy
@@ -92,7 +93,7 @@ Na ekranie widać, ile **zarobiłeś** na jeździe: za ostatnią trasę, w tym m
 ## Liga hybrydy
 
 Osobna, miesięczna rywalizacja: kto najlepiej wykorzystuje to, że auto jest hybrydą plug-in. Ma własne punkty i nie
-zmienia XP ani rang. Widać ją w rankingu po dwukrotnym **Sortuj**. Nowy miesiąc zaczyna od zera, poprzednie zostają
+zmienia XP ani rang. Widać ją w rankingu przyciskiem **Pokaż ligę hybrydy**. Nowy miesiąc zaczyna od zera, poprzednie zostają
 zapisane (rok wstecz).
 
 - **+1 pkt za każdy km na prądzie** (silnik spalinowy wyłączony).
@@ -131,5 +132,6 @@ zapisuje trasę na dysku, więc po odcięciu zasilania zostanie policzona przy n
 
 ## Bezpieczeństwo
 
-W czasie jazdy punkty liczą się w tle. Przyciski (Dalej, Sortuj) działają tylko na postoju; w
-trakcie jazdy pokazują „Na postoju”.
+W czasie jazdy punkty liczą się w tle. Dolnego paska przycisków nie ma; przyciski są na stronach (tabela i sortowanie
+w rankingu, następna strona osiągnięć), działają dotykiem i pokrętłem, tylko na postoju; w trakcie jazdy pokazują
+„Na postoju”.

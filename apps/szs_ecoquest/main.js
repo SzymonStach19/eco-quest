@@ -50,7 +50,8 @@ mgu.run({
             const drivers = () => store.players();
 
             /* ---------- the screen's state ---------- */
-            const ui0 = { page: 0, achPage: 0, sortBy: 'season', toast: null, toastUntil: 0 };
+            // the ranking's table (ranking / league) and each table's sorting, picked with the page's two buttons
+            const ui0 = { page: 0, achPage: 0, table: 'ranking', sort: { ranking: 'season', league: 'pts' }, toast: null, toastUntil: 0 };
             let drawQueued = false;
             function changed() { if (!drawQueued) { drawQueued = true; setTimeout(draw, 0); } }
             function say(e, ms) { ui0.toast = e; ui0.toastUntil = Date.now() + (ms || 4000); changed(); }
@@ -118,14 +119,20 @@ mgu.run({
             function readName(profile) {
                 if (!profile || asked[profile]) return;
                 asked[profile] = true;
-                let type = null, name = null;
-                const tell = () => told(pr.named(profile, name, guestOf(type, nameOf(name)), Date.now()));
-                const onName = guard('profile name', (v) => {
-                    log.info('profiles: name of ' + profile + ' ' + JSON.stringify(v).slice(0, 120));
-                    if (nameOf(v)) { name = v; tell(); }
+                // UserAccount sends the surname (name) and the first name (firstName) apart: the player is called by
+                // the first name, the surname only while no first name came
+                let type = null, first = null, last = null;
+                const name = () => first || last;
+                const tell = () => told(pr.named(profile, name(), guestOf(type, nameOf(name())), Date.now()));
+                const onName = (which) => guard('profile ' + which, (v) => {
+                    log.info('profiles: ' + which + ' of ' + profile + ' ' + JSON.stringify(v).slice(0, 120));
+                    if (!nameOf(v)) return;
+                    const was = name();
+                    if (which === 'firstName') first = v; else last = v;
+                    if (name() !== was) tell();
                 });
                 const onType = guard('profile type', (v) => { log.info('profiles: type of ' + profile + ' ' + JSON.stringify(v).slice(0, 80)); type = v; if (guestOf(type, null)) tell(); });
-                ctx.signals.watch(ACCOUNT, profile, { name: onName, firstName: onName, type: onType }, log).then(guard('profile name watch', (s) => {
+                ctx.signals.watch(ACCOUNT, profile, { name: onName('name'), firstName: onName('firstName'), type: onType }, log).then(guard('profile name watch', (s) => {
                     if (s.error) log.warn('profiles: UserAccount ' + profile + ': ' + s.error);
                 }), (e) => log.warn('profiles: UserAccount: ' + e));
             }
@@ -156,10 +163,31 @@ mgu.run({
             const standing = () => !ss.moving() && !(isNum(speed) && speed >= cfg.trips.startKmh);
             /** The ranking's rows: by season XP / earnings, or Liga hybrydy's table with each driver's rank and level. */
             function rankRows(list, now) {
-                const pr = Pg.ranking(list, cfg, now, ui0.sortBy === 'league' ? 'season' : ui0.sortBy);
-                if (ui0.sortBy !== 'league') return pr;
-                return L.table(list, cfg, now).map((r) => { const p = pr.filter((x) => x.id === r.id)[0] || {}; return Object.assign({ tier: p.tier, level: p.level }, r); });
+                const pr = Pg.ranking(list, cfg, now, ui0.table === 'league' ? 'season' : ui0.sort.ranking);
+                if (ui0.table !== 'league') return pr;
+                const rows = L.table(list, cfg, now).map((r) => { const p = pr.filter((x) => x.id === r.id)[0] || {}; return Object.assign({ tier: p.tier, level: p.level }, r); });
+                return sortLeague(rows, ui0.sort.league);
             }
+            /** Liga hybrydy's rows by points (its own order), the share of electric km, or the cost per 100 km (cheapest first; none last). */
+            function sortLeague(rows, by) {
+                if (by === 'pts') return rows;
+                const val = (r) => (by === 'ev' ? (isNum(r.evShare) ? -r.evShare : Infinity) : isNum(r.per100) ? r.per100 : Infinity);
+                return rows.slice().sort((a, b) => val(a) - val(b) || b.pts - a.pts).map((r, i) => Object.assign({}, r, { place: i + 1 }));
+            }
+            /** What the page's buttons do (only standing still, as the bar's buttons did). */
+            const act = (name, fn) => guard(name, () => {
+                log.info('button ' + name + ' on page ' + ui0.page + (standing() ? '' : ' (moving: waits)'));
+                if (!standing()) { say({ text: 'Na postoju' }, 2500); return; }
+                fn(); changed();
+            });
+            const acts = {
+                table: act('table', () => { ui0.table = ui0.table === 'league' ? 'ranking' : 'league'; }),
+                sort: act('sort', () => {
+                    const opts = ui0.table === 'league' ? ['pts', 'ev', 'cost'] : ['season', 'earned'], cur = ui0.sort[ui0.table];
+                    ui0.sort[ui0.table] = opts[(opts.indexOf(cur) + 1) % opts.length];
+                }),
+                achNext: act('achNext', () => { ui0.achPage = (ui0.achPage + 1) % Math.max(1, Math.ceil(require('./rules').ACHIEVEMENTS.length / 12)); }),
+            };
             function model() {
                 const now = Date.now(), me = ss.trip() ? ss.driver() : store.active(), st = store.load(me), live = ss.live(now);
                 const v = live ? Pg.liveView(st, live, cfg, now) : Pg.view(st, cfg, now);   // the bar moves while driving
@@ -170,7 +198,7 @@ mgu.run({
                 const d = new Date(now);
                 if (ui0.toast && now >= ui0.toastUntil) ui0.toast = null;
                 return {
-                    v, me, parked: standing(), achPage: ui0.achPage, sortBy: ui0.sortBy, toast: ui0.toast,
+                    v, me, parked: standing(), achPage: ui0.achPage, table: ui0.table, sort: ui0.sort[ui0.table], act: acts, toast: ui0.toast,
                     trip: { live, last: lastTrip(st.history[0]), events: ss.events() },
                     rank: rankRows(list, now), league: cfg.league, seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
@@ -193,21 +221,6 @@ mgu.run({
             // while driving the trip's figures move: the pages again every second (only while the screen is open)
             setInterval(guard('redraw', () => { if (ui.isVisible('MAIN') && (ss.trip() || ui0.toast)) changed(); }), 1000);
 
-            /** A button: only standing still (the driver's eyes stay on the road while moving). */
-            const button = (name, fn) => ui.onClick(name, guard(name, () => {
-                log.info('button ' + name + ' on page ' + ui0.page + (standing() ? '' : ' (moving: waits)'));
-                if (!standing()) { say({ text: 'Na postoju' }, 2500); return; }
-                fn(); changed();
-            }));
-            button('BTN_NEXT', () => {
-                if (ui0.page === PAGE.ach) ui0.achPage = (ui0.achPage + 1) % Math.max(1, Math.ceil(require('./rules').ACHIEVEMENTS.length / 12));
-                else ui0.page = (ui0.page + 1) % P.TABS.length;
-            });
-            button('BTN_SORT', () => {
-                // the ranking: season XP -> earnings -> Liga hybrydy -> season XP
-                if (ui0.page === PAGE.ranking) ui0.sortBy = { season: 'earned', earned: 'league', league: 'season' }[ui0.sortBy] || 'season';
-                ui0.page = PAGE.ranking;
-            });
             ui.onVisible(guard('visible', (name, on) => { if (name === 'MAIN' && on) changed(); }));
             if (ctx.onTab) ctx.onTab(guard('tab', (i) => { log.info('tab ' + i); ui0.page = i | 0; changed(); }));
             if (ui.onFocus) ui.onFocus(guard('focus log', (name, on) => log.info('focus ' + name + ' ' + on)));

@@ -6,7 +6,7 @@
  * Pure drawing: no I/O, Node 8.
  *
  *   TABS                          the page tabs (the kit's tab bar: G.frame)
- *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, sortBy
+ *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, table, sort, act
  *                                 ('season' | 'earned' | 'league': Liga hybrydy's rows from league.table), league: cfg.league,
  *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, seasonName, toast }
  *   toast(cv, cx, y, e)           a moment on the centre screen (m.toast draws one over the page)
@@ -144,6 +144,27 @@ function gateNote(v) {
     if (!v.nextTier) return 'najwyższy poziom rangi';
     const left = done + ' z ' + g.length + ' warunków';
     return v.waiting > 0 ? thousands(v.waiting) + ' XP czeka  ·  ' + left : 'do rangi ' + v.nextTier + ': ' + left;
+}
+
+/**
+ * A button on the page: a raised pill with its label, pressed by a tap or by the iDrive controller (the kit goes through
+ * the page's targets, shows the one it is on and flashes it when pressed). key: a name that stays the same between
+ * frames. -> its width. Right-aligned at x.
+ */
+const SORTS = { ranking: [['season', 'XP sezonu'], ['earned', 'zarobione']], league: [['pts', 'punkty'], ['ev', 'km na prądzie'], ['cost', 'koszt']] };
+function pageButton(cv, xr, y, label, key, run, on) {
+    const fs = 17, h = 40, w = cv.textWidth(label, fs, { font: 'bold' }) + 40, x = xr - w;
+    cv.roundRect(x, y, w, h, h / 2, on ? alpha(M_LIGHT, 0.18) : C.raised);
+    text(cv, label, x + w / 2, y + h / 2 + 6, fs, on ? M_LIGHT : C.text, 'center', 'bold');
+    if (cv.target && run) cv.target(x, y, w, h, run, key, h / 2);
+    return w;
+}
+/** The ranking card's header: the table switch (Ranking / Liga hybrydy) and its sorting, right-aligned. */
+function rankButtons(cv, y, m) {
+    const a = m.act || {}, table = m.table === 'league' ? 'league' : 'ranking';
+    const sorts = SORTS[table], cur = sorts.filter((x) => x[0] === m.sort)[0] || sorts[0];
+    const w = pageButton(cv, W - M - 28, y, 'Sortuj: ' + cur[1], 'sort', a.sort);
+    pageButton(cv, W - M - 28 - w - 12, y, table === 'league' ? 'Pokaż ranking' : 'Pokaż ligę hybrydy', 'table', a.table);
 }
 
 /* ---------- Start ---------- */
@@ -309,7 +330,8 @@ function achievements(cv, t, m) {
     const list = m.ach || [], got = list.filter((a) => a.got).length, per = 12, pages = Math.max(1, Math.ceil(list.length / per)), page = clamp(m.achPage || 0, 0, pages - 1);
     card(cv, M, TOP, W - 2 * M, H);
     title(cv, 'Osiągnięcia', M + 28, TOP + 48);
-    text(cv, got + ' z ' + list.length + '   ·   strona ' + (page + 1) + ' z ' + pages, W - M - 28, TOP + 48, 18, C.sub, 'right', 'bold');
+    const nw = pages > 1 ? pageButton(cv, W - M - 28, TOP + 20, 'Strona ' + (page + 1) + ' z ' + pages + '  ·  dalej', 'achNext', (m.act || {}).achNext) + 16 : 0;
+    text(cv, got + ' z ' + list.length + ' zdobytych', W - M - 28 - nw, TOP + 48, 18, C.sub, 'right', 'bold');
     const cw = (W - 2 * M - 56 - 2 * 16) / 3, R = RARITY();
     list.slice(page * per, page * per + per).forEach((a, i) => {
         const x = M + 28 + (i % 3) * (cw + 16), y = TOP + 72 + Math.floor(i / 3) * 92, secret = a.hidden && !a.got;
@@ -323,11 +345,11 @@ function achievements(cv, t, m) {
 
 /* ---------- Ranking ---------- */
 function ranking(cv, t, m) {
-    if (m.sortBy === 'league') { league(cv, t, m); return; }
-    const rows = m.rank || [], by = m.sortBy === 'earned' ? 'earned' : 'season', y0 = TOP;
+    if (m.table === 'league') { league(cv, t, m); return; }
+    const rows = m.rank || [], by = m.sort === 'earned' ? 'earned' : 'season', y0 = TOP;
     card(cv, M, y0, W - 2 * M, H);
     title(cv, 'Ranking  ·  ' + (m.seasonName || 'ten miesiąc'), M + 28, y0 + 48);
-    text(cv, by === 'earned' ? 'według zarobionych' : 'według XP z sezonu', W - M - 28, y0 + 48, 17, C.faint, 'right');
+    rankButtons(cv, y0 + 20, m);
     const X = { xp: 1040, earned: 1290, streak: 1420, best: W - M - 28 };
     [['XP sezonu', X.xp], ['Zarobione', X.earned], ['Seria', X.streak], ['Najlepsza', X.best]].forEach((h) => text(cv, h[0], h[1], y0 + 96, 16, C.faint, 'right', 'bold'));
     rows.forEach((r, i) => {
@@ -347,14 +369,14 @@ function ranking(cv, t, m) {
 }
 
 /**
- * Liga hybrydy (the ranking's third view, Sortuj): league points, the month's share of electric km (a bar in M
+ * Liga hybrydy (the ranking's second table, its button "Pokaż ligę hybrydy"): league points, the month's share of electric km (a bar in M
  * colours), plug-ins of the chances, empty batteries left to others, the cost per 100 km.
  */
 function league(cv, t, m) {
     const rows = m.rank || [], y0 = TOP;
     card(cv, M, y0, W - 2 * M, H);
     title(cv, 'Liga hybrydy  ·  ' + (m.seasonName || 'ten miesiąc'), M + 28, y0 + 48);
-    text(cv, 'km na prądzie, podłączanie, koszt', W - M - 28, y0 + 48, 17, C.faint, 'right');
+    rankButtons(cv, y0 + 20, m);
     const X = { pts: 700, ev: 760, evW: 300, plug: 1250, empty: 1380, cost: W - M - 28 };
     [['Punkty', X.pts, 'right'], ['Na prądzie', X.ev, 'left'], ['Podłączenia', X.plug, 'right'], ['Pusta bat.', X.empty, 'right'], ['zł / 100 km', X.cost, 'right']]
         .forEach((h) => text(cv, h[0], h[1], y0 + 96, 16, C.faint, h[2], 'bold'));

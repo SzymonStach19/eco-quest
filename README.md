@@ -19,8 +19,9 @@ Na HUD (domyślnie) albo na zegarach pojawia się mały wskaźnik żeglowania, o
 - **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
   kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
   odkładany jako `.bad`).
-- **Ekran centralny** (`pages.js`): 6 stron. Przyciski **Dalej** i **Sortuj** działają
-  tylko na postoju. **Sortuj** w rankingu przełącza: XP sezonu → zarobione → **Liga hybrydy**.
+- **Ekran centralny** (`pages.js`): 6 stron, bez dolnego paska przycisków (Ustawienia są kartą w nagłówku). Przyciski
+  są na stronach i działają tylko na postoju: w rankingu **Pokaż ligę hybrydy / Pokaż ranking** i **Sortuj** (każda
+  tabela sortuje się osobno), w osiągnięciach **Strona … dalej**.
 - **Liga hybrydy** (`league.js`): miesięczna rywalizacja rodziny o km na prądzie, podłączanie auta po postoju (czy
   bateria była ładowana, widać po naładowaniu na starcie następnej trasy) i koszt 100 km. Zasady w [ZASADY.md](ZASADY.md).
 - **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa

@@ -232,3 +232,12 @@ module.exports.push(
         } finally { Rl.gateMet = realGate; }
     }]
 );
+module.exports.push(
+    ['the HV charge counts half percent: 0..200 raw is 0..100 %', () => {
+        const H = require('../../apps/szs_ecoquest/hybrid');
+        assert.strictEqual(H.decodeSoc({ displayChargingConditionHighVoltageStorage: 115 }), 57.5);
+        assert.strictEqual(H.decodeSoc({ displayChargingConditionHighVoltageStorage: 200 }), 100);
+        assert.strictEqual(H.decodeSoc({ displayChargingConditionHighVoltageStorage: 0 }), 0);
+        assert.strictEqual(H.decodeSoc({ displayChargingConditionHighVoltageStorage: 255 }), null);
+    }]
+);
