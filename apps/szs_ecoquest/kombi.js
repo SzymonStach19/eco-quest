@@ -15,6 +15,9 @@
  *                                            `hud` (the head-up display, cfg.hud) target, both on one connection;
  *                                            draw(cv, cx, y, e, k) is pages.kombiToast (its dark shadow is see-through
  *                                            on the HUD, which shows no black)
+ *   out.logo(look) / out.logo(null)          the M logo (mlogo.js) on the panel, its own image layer at the top of the
+ *                                            cluster: a new size, shadow or brightness makes the layer again, a new
+ *                                            place only moves it; null or look.on false hides it
  *
  * The rules (cfg.kombi): coasting shows once it lasted coastMinSec, counting the seconds; recuperation shows while the
  * needle is at regenMinPct or more, its % and the segments following the needle; each lasts holdMs more once it ends (with its final value). Coasting
@@ -58,6 +61,8 @@ function placesOf(where) {
     return { panel: w === 'panel' || w === 'both', hud: w === 'hud' || w === 'both' };
 }
 
+const LG = require('./mlogo');
+
 function createKombiOut(o) {
     const K = o.cfg.kombi, HUD = o.cfg.hud;
     // one image layer per target, on one connection: panel (the cluster, over the gauges) and hud (the head-up display)
@@ -66,6 +71,7 @@ function createKombiOut(o) {
         hud: { g: HUD, ref: 0, cv: null, shown: false, key: null, dy: 0 },
     };
     let cr = null;
+    const logo = { ref: 0, shown: false, key: null, box: null };
     const warn = (m) => { try { o.log.warn(m); } catch (e) { /* no log */ } };
     function conn() {
         if (cr) return true;
@@ -110,7 +116,8 @@ function createKombiOut(o) {
     return {
         /** px moves the cluster's indicator up (-) or down (+) */
         setOffset(px) {
-            L.panel.dy = isNum(px) ? px : 0;
+            // kept on the panel: an old saved "lower 40/80" (from when it sat higher) must not push it off the bottom
+            L.panel.dy = isNum(px) ? Math.max(-K.y, Math.min(px, (K.panelH || 720) - K.y - K.h)) : 0;
             if (cr && L.panel.ref) cr.set(L.panel.ref, { y: K.y + L.panel.dy });
         },
         /** px moves the HUD's indicator up (-) or down (+) */
@@ -126,11 +133,37 @@ function createKombiOut(o) {
             return ok;
         },
         hide() { Object.keys(L).forEach(off); return true; },
+        logo(look) {
+            if (!look || !look.on) {
+                if (cr && logo.ref && logo.shown) cr.set(logo.ref, { visible: false });
+                logo.shown = false;
+                return true;
+            }
+            if (!conn()) return false;
+            const key = look.size + '|' + look.shadow + '|' + look.bright, box = LG.boxOf(look, o.cfg), LC = o.cfg.logo;
+            try {
+                if (logo.ref && key !== logo.key) { cr.drop(logo.ref); logo.ref = 0; logo.shown = false; }
+                if (!logo.ref) {
+                    const img = LG.render(look);
+                    logo.ref = cr.image({ target: 'panel', klass: LC.klass, z: LC.z, x: box.x, y: box.y, w: img.w, h: img.h, visible: false, exclusive: false, contend: false });
+                    if (!logo.ref) { warn('kombi: the logo layer refused'); return false; }
+                    cr.pixels(logo.ref, null, img.px);
+                    logo.key = key; logo.box = box;
+                } else if (box.x !== logo.box.x || box.y !== logo.box.y) {
+                    cr.set(logo.ref, { x: box.x, y: box.y });
+                    logo.box = box;
+                }
+                if (!logo.shown) { cr.set(logo.ref, { visible: true }); logo.shown = true; }
+                return true;
+            } catch (e) { warn('kombi: logo: ' + e); return false; }
+        },
+        logoShown: () => logo.shown,
         shown: (t) => (t ? L[t].shown : L.panel.shown || L.hud.shown),
         close() {
             try { if (cr) cr.close(); } catch (e) { /* closing */ }
             cr = null;
             Object.keys(L).forEach((t) => Object.assign(L[t], { ref: 0, cv: null, shown: false, key: null }));
+            Object.assign(logo, { ref: 0, shown: false, key: null, box: null });
         },
     };
 }

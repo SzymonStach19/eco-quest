@@ -54,12 +54,12 @@ module.exports = Object.freeze({
         fuelOk: [1, 120],       // KombiIF fluidLevelFuelTank, litres: a value outside is no value
         sleepGapMs: 600000,     // no car sample this long: the car slept, the charge / tank known before are dropped
     },
-    // the cluster's indicator (kombi.js): one image layer on cluster-render's `panel` target (1920 x 720). Where it sits
-    // is a guess from a photo of the cluster [U]: centred in the gap between the dials' bottom lines, above the street
-    // name; the setting "Pozycja na zegarach" moves it up or down on the car
+    // the cluster's indicator (kombi.js): one image layer on cluster-render's `panel` target (1920 x 720), at the bottom
+    // of the cluster, centred (the M logo sits at the top, mlogo.js) [U]: the setting "Pozycja na zegarach" moves it up or
+    // down on the car
     kombi: {
         appName: 'szs_ecoquest', klass: 'content', z: 92,
-        x: 642, y: 452, w: 660, h: 96, baseline: 58, scale: 1.0,
+        x: 642, y: 600, w: 660, h: 96, baseline: 58, scale: 1.0,
         coastMinSec: 3,         // coasting shows once it lasted this long (the trip counts it from the same time)
         coastFullSec: 30,       // ...and its six segments are full after this long
         regenMinPct: 15,        // recuperation shows from this needle %
@@ -67,6 +67,18 @@ module.exports = Object.freeze({
         evShowMs: 4000,         // a whole electric km: shown this long
         staleMs: 2000,          // no sample for this long: nothing shown
         hz: 5,                  // redraws a second at most
+    },
+    // the M logo on the cluster (mlogo.js, the Logo M page; <data dir>/logo.json): one image layer on the panel, at the
+    // top of the cluster by default (its centre lift px up from the bottom, shift px right of the middle), never giving way
+    // to the indicator (both are Eco Quest's own layers on the one scene). With the logo on, the indicator goes on the
+    // cluster even when "Gdzie pokazywać wskaźnik" says HUD: the panel and the HUD share one scene and are never up at once
+    logo: {
+        panel: { w: 1920, h: 720 }, klass: 'content', z: 93,
+        on: true, shadow: 'light',
+        lift: { min: 20, max: 700, step: 10, def: 560 },
+        shift: { min: -800, max: 800, step: 10, def: 0 },
+        size: { steps: [24, 28, 32, 36, 40, 48, 56, 64, 80, 96, 112, 124], def: 40 },
+        bright: { min: 20, max: 100, step: 10, def: 100 },
     },
     // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
     // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where
