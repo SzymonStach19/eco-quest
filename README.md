@@ -28,11 +28,15 @@ Na HUD (domyślnie) albo na zegarach pojawia się mały wskaźnik żeglowania, o
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
   HUD i zegary, Nigdzie. Na zegarach widżet multimediów znika, gdy wskaźnik jest widoczny (robią tak same zegary przy
   `panel`), dlatego domyślny jest HUD. Bez wskaźnika nic nie jest rysowane i aplikacja nie łączy się z usługą.
+  **To ustawienie jest osobne dla każdego profilu BMW**: zmiana zapisuje się dla kierowcy, który teraz jedzie
+  (`players.json`, pole `where`), a gdy wsiada inny kierowca, ustawienie przełącza się na jego wybór. Kierowca, który
+  jeszcze nic nie wybrał, zostaje przy tym, co ustawienie pokazuje w tej chwili. Zegary i HUD to u BMW jedna scena, więc
+  wskaźnik na HUD i logo M (M Logo Overlay) na zegarach nie mogą być widoczne naraz.
 
 Gracze: **każdy profil BMW to osobny gracz z nazwą profilu**, tworzony sam, gdy profil pierwszy raz się zaloguje
 (`profiles.js`); jeździ ten, kto jest zalogowany. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”.
 
-Ustawienia: gdzie pokazywać wskaźnik, pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
+Ustawienia: gdzie pokazywać wskaźnik (osobno dla każdego profilu), pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
 prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierowcy, który jedzie (stary plik zostaje jako
 `player_<id>.json.reset-<czas>`). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 

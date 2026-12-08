@@ -110,9 +110,21 @@ mgu.run({
                 if (!!ss.trip() !== wasTrip) changed();
             }));
 
+            /* ---------- "Gdzie pokazywać wskaźnik" is each driver's own ---------- */
+            // The menu's setting always shows the driver who drives now: a change is saved for that driver
+            // (store.setWhere), and when another driver takes over, the setting is set to that driver's choice. A driver
+            // who never chose keeps whatever the setting says then (and it becomes theirs at their first change).
+            let whereFor = null;
+            function useWhere(id) {
+                whereFor = id;
+                const w = store.where(id);
+                if (w && w !== get('kombiWhere')) { log.info('indicator: ' + id + ' wants it on ' + w); settings.set('kombiWhere', w); }
+            }
+            useWhere(store.active());
+
             /* ---------- every BMW driver profile is a player, the signed-in one drives ---------- */
             const pr = createProfiles({ store, cfg, log });
-            const told = (r) => { if (r) { say({ text: 'Jedzie: ' + r.name }, 5000); changed(); } };
+            const told = (r) => { if (r) { say({ text: 'Jedzie: ' + r.name }, 5000); useWhere(r.id); changed(); } };
             let profileShape = false;
             const asked = {};
             /** The profile's name and type, read once per profile: its player is created with the name (or as Gość). */
@@ -227,6 +239,7 @@ mgu.run({
             if (ctx.onLayout) ctx.onLayout(guard('layout', changed));
             if (ui.onFocus) ui.onFocus(guard('focus', (name, on) => { if (name === 'MAIN' && on) changed(); }));
             settings.onChange(guard('settings', (key) => {
+                if (key === 'kombiWhere' && whereFor === store.active() && store.setWhere(whereFor, get('kombiWhere'))) log.info('indicator: ' + whereFor + ' chose ' + get('kombiWhere'));
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
                 if (key === 'reset' && get('reset') === 'yes') {

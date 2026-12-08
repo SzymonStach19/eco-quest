@@ -16,12 +16,16 @@
  *                last player
  *   st.park() -> the last park { driver, at, soc } or null, st.setPark(p) (null clears): Liga hybrydy's "was the car
  *                plugged in after you parked it" (league.js), kept in players.json
+ *   st.where(id) -> where that player wants the indicator ('hud' | 'panel' | 'both' | 'off') or null (never chose),
+ *                st.setWhere(id, v): each driver's own "Gdzie pokazywać wskaźnik", kept in players.json
  *   st.reset(id, nowMs) -> that player starts over (name and profile kept); the old file is kept as
  *                player_<id>.json.reset-<time>, so nothing is lost for good
  */
 const path = require('path');
 const Pg = require('./progress');
 
+/** "Gdzie pokazywać wskaźnik" (app.json kombiWhere): the HUD, the cluster, both, nowhere. */
+const WHERE = ['hud', 'panel', 'both', 'off'];
 const NAMES = ['Kierowca 1', 'Kierowca 2', 'Kierowca 3', 'Kierowca 4', 'Kierowca 5'];
 
 function createStore(fs, dir, cfg, log) {
@@ -46,6 +50,7 @@ function createStore(fs, dir, cfg, log) {
     if (!reg.players.length) reg.players = [{ id: 'p1', name: NAMES[0] }];
     if (!reg.players.some((p) => p.id === reg.active)) reg.active = reg.players[0].id;
     if (!reg.links || typeof reg.links !== 'object' || Array.isArray(reg.links)) reg.links = {};
+    if (!reg.where || typeof reg.where !== 'object' || Array.isArray(reg.where)) reg.where = {};
     const cache = {};
 
     function load(id) {
@@ -90,6 +95,12 @@ function createStore(fs, dir, cfg, log) {
             writeJson('players.json', reg);
             return true;
         },
+        where: (id) => (WHERE.indexOf(reg.where[id]) >= 0 ? reg.where[id] : null),
+        setWhere(id, v) {
+            if (!reg.players.some((p) => p.id === id) || WHERE.indexOf(v) < 0 || reg.where[id] === v) return false;
+            reg.where[id] = v;
+            return writeJson('players.json', reg);
+        },
         park: () => (reg.park && typeof reg.park === 'object' && typeof reg.park.driver === 'string' ? Object.assign({}, reg.park) : null),
         setPark(p) { if (p) reg.park = { driver: p.driver, at: p.at, soc: p.soc }; else delete reg.park; writeJson('players.json', reg); },
         reset(id, now) {
@@ -118,4 +129,4 @@ function createStore(fs, dir, cfg, log) {
     };
 }
 
-module.exports = { createStore, NAMES };
+module.exports = { createStore, NAMES, WHERE };

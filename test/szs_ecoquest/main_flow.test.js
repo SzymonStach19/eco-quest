@@ -170,5 +170,30 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
+    ['main: "Gdzie pokazywać wskaźnik" is each BMW profile\'s own: a change is saved for the driver, a new driver gets theirs back', async () => {
+        const r = await start();
+        try {
+            await until(() => r.drawn.length > 10, 2000, 'the Start page');
+            const reg = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8'));
+            r.feed(I.SM, 'currentUserAccountReference', 'profileA');
+            r.feed(I.ACC + '@profileA', 'firstName', { firstName: 'Szymon' });
+            await until(() => reg().players.some((p) => p.id === 'p1' && p.name === 'Szymon'), 2000, 'p1 called Szymon');
+            r.settings.set('kombiWhere', 'off');
+            await until(() => reg().where && reg().where.p1 === 'off', 2000, 'Szymon: nowhere, saved');
+            r.feed(I.SM, 'currentUserAccountReference', 'profileB');
+            r.feed(I.ACC + '@profileB', 'name', { name: 'Ola' });
+            await until(() => reg().active === 'p2', 2000, 'Ola drives');
+            assert.strictEqual(r.settings.get('kombiWhere'), 'off', 'a driver who never chose keeps the setting as it is');
+            r.settings.set('kombiWhere', 'hud');
+            await until(() => reg().where.p2 === 'hud', 2000, 'Ola: the HUD, saved');
+            assert.strictEqual(reg().where.p1, 'off', 'Szymon\'s choice untouched');
+            r.feed(I.SM, 'currentUserAccountReference', 'profileA');
+            await until(() => reg().active === 'p1' && r.settings.get('kombiWhere') === 'off', 2000, 'Szymon back: nowhere again');
+            r.feed(I.SM, 'currentUserAccountReference', 'profileB');
+            await until(() => reg().active === 'p2' && r.settings.get('kombiWhere') === 'hud', 2000, 'Ola back: the HUD again');
+            assert.deepStrictEqual(reg().where, { p1: 'off', p2: 'hud' });
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { await r.stop(); }
+    }],
 ];
 function cfgCoastWait() { return (require('../../apps/szs_ecoquest/config').kombi.coastMinSec + 1) * 1000; }
