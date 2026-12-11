@@ -1,19 +1,16 @@
 'use strict';
 /**
  * mlogo.js - the M logo on the cluster (BMW's M badge, which a plug-in hybrid cannot code on its cluster), drawn by Eco
- * Quest itself so it never has to give way to another app on cluster-render's shared panel/HUD scene: one image layer
- * at the top of the cluster, the indicator below (kombi.js). Its look comes from M Logo Overlay (the same logo and
+ * Quest itself: one image layer at the top of the cluster, the indicator below it or on the HUD (kombi.js). Its look comes from M Logo Overlay (the same logo and
  * shadow masks: mlogo_px.js). Node 8, never throws out.
  *
- *   const lg = createLogoLook({ fs, dir, cfg, log })   <data dir>/logo.json: { on, lift, shift, size, shadow, bright }
- *   lg.get() -> the look now (every value checked), lg.set(key, value) -> true when it changed (saved at once,
- *               through a .tmp file and a rename), lg.step(key, dir) -> the next value of a stepped key (-1 / +1)
+ *   lookOf(get, cfg) -> { on, lift, shift, size, shadow, bright }: the look from Eco Quest's settings (Ustawienia:
+ *               the "Logo M" rows), every value checked
  *   boxOf(look, cfg) -> { x, y, w, h } of the logo's layer on the panel (its shadow's room included), kept on the panel
  *   render(look) -> { w, h, px }: the layer's RGBA pixels (straight alpha), the logo scaled to look.size px high with
  *               its shadow (Light: a soft drop shadow down and right; Strong: a dark halo all round, as BMW's eDrive
  *               badge) and the brightness
  */
-const path = require('path');
 const zlib = require('zlib');
 const LOGO = require('./mlogo_px');
 
@@ -34,53 +31,18 @@ function maskPx(kind) {
     return masks[kind];
 }
 
-/** The steps of each stepped setting (cfg.logo): every value a button press can reach. */
-function stepsOf(cfg) {
-    const L = cfg.logo, out = {};
-    ['lift', 'shift', 'bright'].forEach((k) => {
-        const r = L[k], v = [];
-        for (let x = r.min; x <= r.max + 1e-9; x += r.step) v.push(Math.round(x));
-        out[k] = v;
-    });
-    out.size = L.size.steps.slice();
-    return out;
-}
-
-function clean(raw, cfg) {
-    const L = cfg.logo, S = stepsOf(cfg), r = raw && typeof raw === 'object' ? raw : {};
-    const near = (k, v) => (isNum(v) ? S[k].reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), S[k][0]) : L[k].def);
+/**
+ * The look from the settings (app.json: logoOn, logoLift, logoShift, logoSize, logoShadow, logoBright; get(key) ->
+ * the value), every value checked: a missing or bad one is cfg.logo's default, a number kept within cfg.logo's range.
+ */
+function lookOf(get, cfg) {
+    const L = cfg.logo, v = (k) => { try { return get(k); } catch (e) { return undefined; } };
+    const num = (k, r) => { const x = v(k); return isNum(x) ? Math.max(r.min, Math.min(r.max, Math.round(x))) : r.def; };
+    const on = v('logoOn'), sh = v('logoShadow');
     return {
-        on: typeof r.on === 'boolean' ? r.on : L.on,
-        lift: near('lift', r.lift), shift: near('shift', r.shift), size: near('size', r.size), bright: near('bright', r.bright),
-        shadow: SHADOWS.indexOf(r.shadow) >= 0 ? r.shadow : L.shadow,
-    };
-}
-
-function createLogoLook(o) {
-    const file = path.join(o.dir, 'logo.json'), warn = (m) => { try { if (o.log) o.log.warn(m); } catch (e) { /* no log */ } };
-    let raw = null;
-    try { raw = JSON.parse(o.fs.readFileSync(file, 'utf8')); } catch (e) { /* none yet, or damaged: the defaults */ }
-    let look = clean(raw, o.cfg);
-    const S = stepsOf(o.cfg);
-    function save() {
-        try { o.fs.writeFileSync(file + '.tmp', JSON.stringify(look)); o.fs.renameSync(file + '.tmp', file); return true; } catch (e) { warn('logo: not saved: ' + e); return false; }
-    }
-    return {
-        file,
-        get: () => Object.assign({}, look),
-        steps: (k) => (S[k] || []).slice(),
-        set(k, v) {
-            const next = clean(Object.assign({}, look, { [k]: v }), o.cfg);
-            if (next[k] === look[k]) return false;
-            look = next;
-            save();
-            return true;
-        },
-        /** The next value of a stepped key from where it is (clamped at the ends). */
-        step(k, dir) {
-            const s = S[k] || [], i = s.indexOf(look[k]);
-            return s.length ? s[Math.max(0, Math.min(s.length - 1, (i < 0 ? 0 : i) + (dir < 0 ? -1 : 1)))] : look[k];
-        },
+        on: typeof on === 'boolean' ? on : L.on,
+        lift: num('logoLift', L.lift), shift: num('logoShift', L.shift), size: num('logoSize', L.size),
+        bright: num('logoBright', L.bright), shadow: SHADOWS.indexOf(sh) >= 0 ? sh : L.shadow,
     };
 }
 
@@ -134,4 +96,4 @@ function render(look) {
     return { w: W, h: H, px: out };
 }
 
-module.exports = { createLogoLook, boxOf, render, stepsOf, clean, SHADOWS, LOGO, HALO };
+module.exports = { lookOf, boxOf, render, SHADOWS, LOGO, HALO };

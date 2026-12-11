@@ -27,18 +27,17 @@ async function until(fn, ms, what) {
     throw new Error('timed out waiting for ' + what);
 }
 
-/** files: { name: content } written to the data folder before the app starts (the default: the logo off, logo.json). */
+/** over: settings that differ from app.json's defaults (the default: the M logo off, so a test sees only the indicator). */
 let starts = 0;
-async function start(files) {
+async function start(over) {
     const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '-' + (++starts) + '.sock'); // its own: an earlier test's app must not reach this one's fake
     const frames = [], tabs = {}, watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
     const fake = createFake(sock, (m) => msgs.push(m), null, { lingerMs: 100 });
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
+    Object.assign(values, over || { logoOn: false });
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
     const log = { info: (m) => lines.push(m), warn: (m) => lines.push('WARN ' + m), error: (m) => lines.push('ERR ' + m) };
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
-    const seed = files || { 'logo.json': JSON.stringify({ on: false }) };
-    Object.keys(seed).forEach((n) => fs.writeFileSync(path.join(dataDir, n), seed[n]));
     const drawn = [];
     const ctx = {
         settings, log, dataDir, spec: SPEC, onTab: (fn) => { tabs.fn = fn; },
@@ -201,39 +200,36 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
-    ['main: the M logo (on by default) is its own layer at the top of the cluster; the indicator then goes at the bottom of the cluster, never the HUD; the Logo M page moves and resizes it', async () => {
+    ['main: the M logo (on by default) is its own layer at the top of the cluster, set in Ustawienia (no page of its own); the indicator still goes on the HUD with it (the panel and the HUD have their own scenes)', async () => {
         const r = await start({});
         try {
-            const LC = require('../../apps/szs_ecoquest/config');
+            const LC = require('../../apps/szs_ecoquest/config'), P = require('../../apps/szs_ecoquest/pages');
+            assert.ok(P.TABS.indexOf('Logo M') < 0, 'no Logo M tab');
+            ['logoOn', 'logoLift', 'logoShift', 'logoSize', 'logoShadow', 'logoBright'].forEach((k) => {
+                const it = SPEC.settings.filter((x) => x.key === k)[0];
+                assert.ok(it, k + ' in the settings');
+                assert.ok((it.steps || it.options || []).length <= 20, k + ': a short list (a long one breaks the knob)');
+            });
             await until(() => r.msgs.some((m) => m.op === 'layer' && m.kind === 'image' && m.target === 'panel' && m.z === LC.logo.z), 3000, 'the logo layer');
             const lg = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z)[0];
             assert.ok(lg.y + lg.h / 2 < 260, 'at the top of the cluster: y ' + lg.y);
             assert.ok(Math.abs(lg.x + lg.w / 2 - 960) <= 1, 'in the middle');
             await until(() => visibleOf(r.msgs, lg.ref) === true, 2000, 'the logo shown');
             assert.ok(r.msgs.some((m) => m.op === 'frame' && m.ref === lg.ref), 'its pixels went');
-            // driving: the indicator (default "HUD") goes on the cluster, at the bottom, under the logo
+            // driving: the indicator where the setting says (HUD by default), the logo staying up
             r.car.kmh = 50;
             await until(() => r.lines.some((l) => /trip started/.test(l)), 3000, 'a trip');
             r.car.recup = 45;
-            await until(() => r.msgs.some((m) => m.op === 'layer' && m.z === LC.kombi.z), 3000, 'the indicator layer');
-            const ind = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.kombi.z)[0];
-            assert.strictEqual(ind.target, 'panel', 'with the logo on: the cluster, not the HUD: ' + JSON.stringify(r.msgs.filter((m) => m.op === 'layer').map((m) => [m.ref, m.target, m.z, m.y])));
-            assert.ok(ind.y > 520, 'at the bottom of the cluster: y ' + ind.y);
-            assert.ok(!r.msgs.some((m) => m.op === 'layer' && m.target === 'hud'), 'nothing on the HUD');
+            await until(() => r.msgs.some((m) => m.op === 'layer' && m.target === 'hud'), 3000, 'the indicator on the HUD');
+            assert.strictEqual(visibleOf(r.msgs, lg.ref), true, 'the logo still up');
             r.car.recup = 0; r.car.kmh = 0;
-            // the Logo M page: 10 px up, a size bigger (a new layer), the switch off hides it
-            r.drawn.length = 0; r.tab(6);
-            await until(() => r.drawn.some((x) => x === 'Logo M na zegarach'), 2000, 'the Logo M page');
-            const reg = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'logo.json'), 'utf8'));
-            r.press('logo:lift:+');
-            await until(() => fs.existsSync(path.join(r.dataDir, 'logo.json')) && reg().lift === LC.logo.lift.def + 10, 2000, '10 px up, saved');
-            await until(() => r.msgs.some((m) => m.op === 'set' && m.ref === lg.ref && m.y === lg.y - 10), 2000, 'the layer moved 10 px up');
-            r.press('logo:size:+');
+            // Ustawienia: 20 px up moves it; a bigger size makes a new layer; off hides it
+            r.settings.set('logoLift', LC.logo.lift.def + 20);
+            await until(() => r.msgs.some((m) => m.op === 'set' && m.ref === lg.ref && m.y === lg.y - 20), 2000, 'the layer moved 20 px up');
+            r.settings.set('logoSize', 48);
             await until(() => r.msgs.some((m) => m.op === 'drop' && m.ref === lg.ref), 2000, 'the old size dropped');
             await until(() => r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z).length === 2, 2000, 'a bigger logo layer');
-            assert.strictEqual(reg().size, 48);
-            r.press('logo:on:!');
-            await until(() => reg().on === false, 2000, 'the logo off, saved');
+            r.settings.set('logoOn', false);
             const lg2 = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z)[1];
             await until(() => visibleOf(r.msgs, lg2.ref) === false, 2000, 'the logo hidden');
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));

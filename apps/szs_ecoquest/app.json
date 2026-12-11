@@ -2,7 +2,7 @@
   "id": "szs_ecoquest",
   "title": "Eco Quest",
   "description": "Gra w ekologiczną jazdę dla hybryd plug-in: punkty za płynne hamowanie, łagodne ruszanie, żeglowanie i km na prądzie; rangi, wyzwania, seria, osiągnięcia, ranking kierowców, Liga hybrydy (km na prądzie, podłączanie, koszt 100 km) i ile zaoszczędziłeś. Na HUD albo zegarach mały wskaźnik żeglowania i odzysku energii",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAEQ",
@@ -78,6 +78,57 @@
       "markDefault": true,
       "steps": [-200, -150, -100, -50, 0, 50, 100],
       "labels": { "-200": "wyżej 200", "-150": "wyżej 150", "-100": "wyżej 100", "-50": "wyżej 50", "0": "domyślna", "50": "niżej 50", "100": "niżej 100" }
+    },
+    {
+      "key": "logoOn",
+      "label": "Logo M na zegarach",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "logoLift",
+      "label": "Logo M: wysokość",
+      "type": "number",
+      "unit": "px",
+      "default": 550,
+      "markDefault": true,
+      "steps": [460, 480, 500, 520, 540, 550, 560, 580, 600, 620, 640, 660, 680, 700],
+      "labels": { "460": "460 px od dołu", "480": "480 px od dołu", "500": "500 px od dołu", "520": "520 px od dołu", "540": "540 px od dołu", "550": "550 px od dołu (domyślnie)", "560": "560 px od dołu", "580": "580 px od dołu", "600": "600 px od dołu", "620": "620 px od dołu", "640": "640 px od dołu", "660": "660 px od dołu", "680": "680 px od dołu", "700": "700 px od dołu" }
+    },
+    {
+      "key": "logoShift",
+      "label": "Logo M: lewo / prawo",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "markDefault": true,
+      "steps": [-480, -320, -160, -80, -40, 0, 40, 80, 160, 320, 480],
+      "labels": { "-480": "480 px w lewo", "-320": "320 px w lewo", "-160": "160 px w lewo", "-80": "80 px w lewo", "-40": "40 px w lewo", "0": "na środku", "40": "40 px w prawo", "80": "80 px w prawo", "160": "160 px w prawo", "320": "320 px w prawo", "480": "480 px w prawo" }
+    },
+    {
+      "key": "logoSize",
+      "label": "Logo M: rozmiar",
+      "type": "number",
+      "unit": "px",
+      "default": 40,
+      "markDefault": true,
+      "steps": [24, 28, 32, 36, 40, 48, 56, 64, 80, 96, 112, 124]
+    },
+    {
+      "key": "logoShadow",
+      "label": "Logo M: cień",
+      "type": "choice",
+      "default": "light",
+      "options": [["off", "Brak"], ["light", "Lekki"], ["strong", "Mocny"]]
+    },
+    {
+      "key": "logoBright",
+      "label": "Logo M: jasność",
+      "type": "number",
+      "unit": "%",
+      "default": 100,
+      "markDefault": true,
+      "steps": [20, 40, 60, 80, 100]
     },
     {
       "key": "fuelPrice",

@@ -17,7 +17,7 @@ const Pg = require('./progress');
 const { createStore } = require('./store');
 const { createSession } = require('./session');
 const { createKombiOut, placesOf } = require('./kombi');
-const { createLogoLook } = require('./mlogo');
+const { lookOf } = require('./mlogo');
 const { createProfiles, guestOf, nameOf } = require('./profiles');
 const { ClusterRender } = require('./cluster_render_client');
 
@@ -29,7 +29,7 @@ const SESSION = 'de.bmw.infotainment.personalization.SessionManager';
 // a profile's own record (its instance: the account reference SessionManager names): the driver takes its name
 const ACCOUNT = 'de.bmw.infotainment.personalization.UserAccount';
 const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
-const PAGE = { start: 0, trip: 1, ach: 4, ranking: 5, logo: 6 };
+const PAGE = { start: 0, trip: 1, ach: 4, ranking: 5 };
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 mgu.run({
@@ -163,16 +163,13 @@ mgu.run({
             const kombi = createKombiOut({ ClusterRender, Canvas, draw: P.kombiToast, socketPath: process.env.ECOQUEST_CR_SOCKET || undefined, cfg, log, guard });
             kombi.setOffset(get('kombiDy'));
             kombi.setHudOffset(get('hudDy'));
-            // the M logo at the top of the cluster (mlogo.js): always up while on; with it on, the indicator never goes on
-            // the HUD (the panel and the HUD share one scene) but at the bottom of the cluster
-            const logo = createLogoLook({ fs, dir: ctx.dataDir, cfg, log });
+            // the M logo at the top of the cluster (mlogo.js), its look from the settings (Ustawienia: "Logo M ..."): always
+            // up while on; the indicator goes where "Gdzie pokazywać wskaźnik" says (the HUD shows with the panel)
+            const logo = { get: () => lookOf(get, cfg) };
             const putLogo = () => { const lk = logo.get(); if (!kombi.logo(lk) && lk.on) log.warn('logo: not on the cluster yet'); };
             putLogo();
             log.info('logo: ' + JSON.stringify(logo.get()));
-            const placesNow = () => {
-                const p = placesOf(get('kombiWhere'));
-                return logo.get().on && p.hud ? { panel: true, hud: false } : p;
-            };
+            const placesNow = () => placesOf(get('kombiWhere'));
             let kombiWas = '';
             setInterval(guard('kombi', () => {
                 const now = Date.now();
@@ -210,12 +207,6 @@ mgu.run({
                     const opts = ui0.table === 'league' ? ['pts', 'ev', 'cost'] : ['season', 'earned'], cur = ui0.sort[ui0.table];
                     ui0.sort[ui0.table] = opts[(opts.indexOf(cur) + 1) % opts.length];
                 }),
-                // the Logo M page: its buttons work standing still or not (they only move the logo); each change saved at once
-                logo: (k, v) => guard('logo ' + k, () => {
-                    const val = v === '-' || v === '+' ? logo.step(k, v === '-' ? -1 : 1) : v === '!' ? !logo.get().on : v;
-                    if (logo.set(k, val)) { log.info('logo: ' + k + ' ' + JSON.stringify(logo.get()[k])); putLogo(); }
-                    changed();
-                }),
                 achNext: act('achNext', () => { ui0.achPage = (ui0.achPage + 1) % Math.max(1, Math.ceil(require('./rules').ACHIEVEMENTS.length / 12)); }),
             };
             function model() {
@@ -230,8 +221,6 @@ mgu.run({
                 return {
                     v, me, parked: standing(), achPage: ui0.achPage, table: ui0.table, sort: ui0.sort[ui0.table], act: acts, toast: ui0.toast,
                     trip: { live, last: lastTrip(st.history[0]), events: ss.events() },
-                    logo: Object.assign(logo.get(), { steps: { size: logo.steps('size'), lift: logo.steps('lift'), shift: logo.steps('shift'), bright: logo.steps('bright') },
-                        shown: kombi.logoShown(), hudWanted: placesOf(get('kombiWhere')).hud }),
                     rank: rankRows(list, now), league: cfg.league, seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
                 };
@@ -262,6 +251,7 @@ mgu.run({
                 if (key === 'kombiWhere' && whereFor === store.active() && store.setWhere(whereFor, get('kombiWhere'))) log.info('indicator: ' + whereFor + ' chose ' + get('kombiWhere'));
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
+                if (/^logo/.test(key)) { log.info('logo: ' + JSON.stringify(logo.get())); putLogo(); }
                 if (key === 'reset' && get('reset') === 'yes') {
                     settings.set('reset', 'no');
                     if (ss.trip()) say({ text: 'Wyzerujesz po trasie' });

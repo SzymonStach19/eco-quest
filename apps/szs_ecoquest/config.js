@@ -68,17 +68,16 @@ module.exports = Object.freeze({
         staleMs: 2000,          // no sample for this long: nothing shown
         hz: 5,                  // redraws a second at most
     },
-    // the M logo on the cluster (mlogo.js, the Logo M page; <data dir>/logo.json): one image layer on the panel, at the
-    // top of the cluster by default (its centre lift px up from the bottom, shift px right of the middle), never giving way
-    // to the indicator (both are Eco Quest's own layers on the one scene). With the logo on, the indicator goes on the
-    // cluster even when "Gdzie pokazywać wskaźnik" says HUD: the panel and the HUD share one scene and are never up at once
+    // the M logo on the cluster (mlogo.js; Ustawienia: the "Logo M" rows): one image layer on the panel, at the top of the
+    // cluster by default (its centre lift px up from the bottom, shift px right of the middle). The panel and the HUD
+    // have their own scenes (seen on the car: panel 0x10004f8), so the indicator on the HUD shows with it
     logo: {
         panel: { w: 1920, h: 720 }, klass: 'content', z: 93,
         on: true, shadow: 'light',
-        lift: { min: 20, max: 700, step: 10, def: 560 },
-        shift: { min: -800, max: 800, step: 10, def: 0 },
-        size: { steps: [24, 28, 32, 36, 40, 48, 56, 64, 80, 96, 112, 124], def: 40 },
-        bright: { min: 20, max: 100, step: 10, def: 100 },
+        lift: { min: 20, max: 700, def: 550 },
+        shift: { min: -800, max: 800, def: 0 },
+        size: { min: 16, max: 124, def: 40 },
+        bright: { min: 20, max: 100, def: 100 },
     },
     // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
     // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where

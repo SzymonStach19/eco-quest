@@ -8,8 +8,7 @@
  *   TABS                          the page tabs (the kit's tab bar: G.frame)
  *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, table, sort, act
  *                                 ('season' | 'earned' | 'league': Liga hybrydy's rows from league.table), league: cfg.league,
- *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, seasonName, toast,
- *                                 logo: mlogo's look + { steps, shown, hudWanted } }
+ *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, seasonName, toast }
  *   toast(cv, cx, y, e)           a moment on the centre screen (m.toast draws one over the page)
  *   kombiToast(cv, x, y, e, k)    a moment on the cluster, in the style of BMW's own cluster texts
  */
@@ -17,7 +16,7 @@ const G = require('./kit/gauges');
 const Rl = require('./rules');
 const B = require('./badge');
 
-const TABS = ['Start', 'Trasa', 'Rangi', 'Wyzwania', 'Osiągnięcia', 'Ranking', 'Logo M'];
+const TABS = ['Start', 'Trasa', 'Rangi', 'Wyzwania', 'Osiągnięcia', 'Ranking'];
 const W = 1600, TOP = 56, H = 448, M = 24, GAP = 16;
 /**
  * Graphite: neutral dark grey cards and white text; Manhattan green (BMW's dark olive with a golden flake, lifted to read
@@ -464,46 +463,7 @@ function kombiToast(cv, cx, y, e, k0) {
     return w;
 }
 
-/* ---------- Logo M ---------- */
-const SHADOW_NAMES = [['off', 'Brak'], ['light', 'Lekki'], ['strong', 'Mocny']];
-/**
- * The M logo on the cluster (mlogo.js): on or off, where it sits (up / down, left / right, 10 px a press), its size, its
- * shadow and brightness. Each row: the name, what it is now, the buttons on the right (they work while driving too:
- * they only move the logo). m.act.logo(key, value) -> the button's action ('-' / '+' a step, '!' the switch).
- */
-function logoPage(cv, t, m) {
-    const lg = m.logo || {}, a = m.act || {}, y0 = TOP, x0 = M + 28, xr = W - M - 28, run = (k, v) => (a.logo ? a.logo(k, v) : null);
-    card(cv, M, y0, W - 2 * M, H);
-    title(cv, 'Logo M na zegarach', x0, y0 + 48);
-    const st = !lg.on ? ['Wyłączone: zegary BMW bez logo', C.sub] : lg.shown ? ['Widoczne u góry zegarów', C.accent] : ['Czeka na zegary', C.warn];
-    text(cv, st[0], xr, y0 + 46, 17, st[1], 'right', 'label');
-    const side = (v) => (v === 0 ? 'na środku' : Math.abs(v) + ' px w ' + (v > 0 ? 'prawo' : 'lewo'));
-    const rows = [
-        ['Logo', lg.on ? 'Włączone' : 'Wyłączone', [[lg.on ? 'Wyłącz' : 'Włącz', 'on', '!']]],
-        ['Wysokość', lg.lift + ' px od dołu zegarów', [['W dół', 'lift', '-'], ['W górę', 'lift', '+']]],
-        ['Lewo / prawo', side(lg.shift), [['W lewo', 'shift', '-'], ['W prawo', 'shift', '+']]],
-        ['Rozmiar', lg.size + ' px wysokości', [['Mniejsze', 'size', '-'], ['Większe', 'size', '+']]],
-        ['Cień', (SHADOW_NAMES.filter((x) => x[0] === lg.shadow)[0] || SHADOW_NAMES[1])[1], SHADOW_NAMES.map((x) => [x[1], 'shadow', x[0], x[0] === lg.shadow])],
-        ['Jasność', lg.bright + ' %', [['Ciemniej', 'bright', '-'], ['Jaśniej', 'bright', '+']]],
-    ];
-    const rh = 56, ry = y0 + 78;
-    rows.forEach((r, i) => {
-        const y = ry + i * rh;
-        hairline(cv, x0, y, xr - x0);
-        text(cv, r[0], x0, y + 36, 20, C.text, 'left', 'bold');
-        text(cv, r[1], x0 + 220, y + 36, 18, C.sub, 'left', 'label');
-        let x = xr;
-        r[2].slice().reverse().forEach((b) => {
-            const off = i > 0 && !lg.on;
-            x -= pageButton(cv, x, y + 8, b[0], 'logo:' + b[1] + ':' + b[2], off ? null : run(b[1], b[2]), b[3]) + 10;
-        });
-    });
-    const note = lg.on && lg.hudWanted ? 'Wskaźnik eco jest teraz na dole zegarów: HUD i zegary to u BMW jedna scena, więc z logo HUD jest wyłączony'
-        : 'Wskaźnik eco (żeglowanie, odzysk, km na prądzie) pokazuje się na dole zegarów';
-    text(cv, fit(cv, note, xr - x0, 16, 'label'), x0, y0 + H - 18, 16, lg.on && lg.hudWanted ? C.warn : C.faint, 'left', 'label');
-}
-
-const PAGES = [home, trip, tiers, challenges, achievements, ranking, logoPage];
+const PAGES = [home, trip, tiers, challenges, achievements, ranking];
 function draw(i, cv, t, m) {
     cv.fillRect(0, 0, W, 520, C.bg);
     (PAGES[clamp(i | 0, 0, PAGES.length - 1)])(cv, t, m);

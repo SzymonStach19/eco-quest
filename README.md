@@ -7,7 +7,7 @@ Zasady gry: [ZASADY.md](ZASADY.md).
 
 ![Start](docs/1-start.png)
 
-U góry zegarów aplikacja pokazuje logo M, a na dole zegarów (albo na HUD, gdy logo jest wyłączone) mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
+U góry zegarów aplikacja pokazuje logo M, a na HUD (domyślnie) albo na dole zegarów mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
 
 ![Zegary](docs/kombi-indicators.png)
 
@@ -19,7 +19,7 @@ U góry zegarów aplikacja pokazuje logo M, a na dole zegarów (albo na HUD, gdy
 - **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
   kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
   odkładany jako `.bad`).
-- **Ekran centralny** (`pages.js`): 7 stron, bez dolnego paska przycisków (Ustawienia są kartą w nagłówku). Przyciski
+- **Ekran centralny** (`pages.js`): 6 stron, bez dolnego paska przycisków (Ustawienia są kartą w nagłówku). Przyciski
   są na stronach i działają tylko na postoju: w rankingu **Pokaż ligę hybrydy / Pokaż ranking** i **Sortuj** (każda
   tabela sortuje się osobno), w osiągnięciach **Strona … dalej**.
 - **Liga hybrydy** (`league.js`): miesięczna rywalizacja rodziny o km na prądzie, podłączanie auta po postoju (czy
@@ -32,19 +32,17 @@ U góry zegarów aplikacja pokazuje logo M, a na dole zegarów (albo na HUD, gdy
   **To ustawienie jest osobne dla każdego profilu BMW**: zmiana zapisuje się dla kierowcy, który teraz jedzie
   (`players.json`, pole `where`), a gdy wsiada inny kierowca, ustawienie przełącza się na jego wybór. Kierowca, który
   jeszcze nic nie wybrał, zostaje przy tym, co ustawienie pokazuje w tej chwili.
-- **Logo M na zegarach** (`mlogo.js`, karta **Logo M**): aplikacja sama rysuje logo M u góry zegarów, osobną warstwą
-  (`panel`, z 93), zawsze, gdy jest włączone (domyślnie tak). Ustawienia jak w M Logo Overlay: włącz/wyłącz, wysokość,
-  lewo/prawo, rozmiar, cień (brak/lekki/mocny) i jasność. Zapis w `logo.json` w folderze danych, wspólny dla wszystkich
-  profili. Przyciski działają też w czasie jazdy. Wskaźnik eco jest wtedy na dole zegarów (pod logo). **Zegary i HUD to
-  u BMW jedna scena** (cluster-render: `panel` i `hud` mają ten sam identyfikator sceny i nigdy nie są widoczne naraz),
-  więc gdy logo jest włączone, wybór „HUD” albo „HUD i zegary” pokazuje wskaźnik na zegarach, a nie na HUD. Żeby mieć
-  wskaźnik na HUD, wyłącz logo. Osobną aplikację M Logo Overlay wtedy wyłącz albo odinstaluj, żeby dwa loga nie
-  walczyły o zegary.
+- **Logo M na zegarach** (`mlogo.js`): aplikacja sama rysuje logo M u góry zegarów, osobną warstwą (`panel`, z 93),
+  zawsze, gdy jest włączone (domyślnie tak). Ustawia się je w **Ustawieniach** (bez osobnej karty): Logo M na zegarach
+  (wł./wył.), wysokość (domyślnie 550 px od dołu, co 20 px), lewo/prawo, rozmiar, cień (brak/lekki/mocny) i jasność. Listy są krótkie (do 14
+  pozycji), bo długa lista w menu BMW psuje pokrętło iDrive. Zegary i HUD mają w cluster-render osobne sceny (`panel`
+  0x010004f8, `hud` 0x01000400; sprawdzone na aucie), więc logo na zegarach i wskaźnik na HUD są widoczne naraz.
+  Osobną aplikację M Logo Overlay wtedy wyłącz albo odinstaluj, żeby dwa loga nie nakładały się na siebie.
 
 Gracze: **każdy profil BMW to osobny gracz z nazwą profilu**, tworzony sam, gdy profil pierwszy raz się zaloguje
 (`profiles.js`); jeździ ten, kto jest zalogowany. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”.
 
-Ustawienia: gdzie pokazywać wskaźnik (osobno dla każdego profilu), logo M (karta Logo M), pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
+Ustawienia: gdzie pokazywać wskaźnik (osobno dla każdego profilu), logo M (włączenie, wysokość, lewo/prawo, rozmiar, cień, jasność), pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
 prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierowcy, który jedzie (stary plik zostaje jako
 `player_<id>.json.reset-<czas>`). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 
