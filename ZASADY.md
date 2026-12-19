@@ -9,7 +9,7 @@ osiągnięcia, wyzwania, nagrody), więc każdą można zmienić jedną linijką
 |---|---|---|
 | Płynne zatrzymanie | hamowanie do zera, maks. 0,2 g (dotoczenie się pod światła to dalej jedno zatrzymanie) | +20 |
 | Zatrzymanie | 0,2–0,4 g | +6 |
-| Płynne zwolnienie | spadek o 20+ km/h bez zatrzymania, maks. 0,2 g | +10 |
+| Płynne zwolnienie | spadek o 20+ km/h bez zatrzymania, maks. 0,2 g (samo puszczenie gazu pod górę się nie liczy) | +10 |
 | Mocne hamowanie | ponad 0,4 g | −10 |
 | Pełny odzysk | średnio 30 %+ rekuperacji przy hamowaniu | +5 |
 | Łagodne ruszanie | z miejsca do co najmniej 25 km/h, maks. 0,18 g | +15 |

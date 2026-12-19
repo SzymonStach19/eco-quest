@@ -19,8 +19,9 @@
  * How hard the car brakes or speeds up comes from its speed (createAccel), not from the acceleration sensor: the sensor
  * also feels hills (6 % reads as 0.06 g) and potholes, which made soft stops and starts look rough.
  *
- * The rules (cfg.trip, config.js): a braking phase starts below brakeG with the car over 15 km/h and ends at a stop
- * (under 3 km/h), or when the car is let roll for brakeEndSec. Under brakeRollKmh rolling does not end it: brakes, a few
+ * The rules (cfg.trip, config.js): a braking phase starts below brakeG from over brakeFromKmh and ends at a stop
+ * (under 3 km/h), or when the car is let roll for brakeEndSec. A slow-down counts only when the sensor felt a brake (or
+ * recuperation) for brakeFeltSec: with the foot off on a climb the hill slows the car and the sensor feels only the drag. Under brakeRollKmh rolling does not end it: brakes, a few
  * metres of rolling, then the stop is one stop. Its peak deceleration rates it (smooth / normal / hard), a regen bonus when
  * the recuperation needle stayed high. A launch is from under 10 km/h until the car stops speeding up, over launchMinKmh,
  * or reaches 50; every start has its own peak, and one that does not get that far does not count.
@@ -30,22 +31,27 @@
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const STEADY_MS = 1500;                                             // the speed unchanged for this long: no acceleration
+const SLOT_MS = 50;                                                 // speeds that come closer together than this are one point
 
 /**
  * The car's own acceleration in g from how its speed changes: least squares over the last winMs (the speed comes about
  * ten times a second). feed(v km/h, tMs) -> g, 0 while the speed is steady and for the first moments after a standstill
  * (a wheel sensor's jump from 0 to 2 km/h is no launch). from() -> the speed at the start of that window.
+ * Samples that waited while the app was busy all come at one time: only the newest of them is true now, so it is the one
+ * point of that moment (several speeds at one time read as a much steeper change), and a speed that was steady was so
+ * until the sample before that moment.
  */
 function createAccel(winMs) {
-    let p = [], seen = null;                                        // p: [ms, km/h] at every change of the speed
+    let p = [], seen = null, slot = null, before = null;            // p: [ms, km/h, its slot's start] at every change of the speed
     return {
         from: () => p[0][1],
         feed(v, t) {
             const last = p[p.length - 1];
-            if (!last || t < seen || t - seen > 2000 || (v > 0) !== (last[1] > 0)) p = [[t, v]];
+            if (slot === null || t < slot || t - slot >= SLOT_MS) { before = seen; slot = t; }      // before: the last sample before this moment's
+            if (!last || t < seen || t - seen > 2000 || (v > 0) !== (last[1] > 0)) p = [[t, v, t]];
             else if (v !== last[1]) {
-                if (seen - last[0] > STEADY_MS) p = [[seen, last[1]]];      // steady until now
-                p.push([t, v]);
+                if (seen - last[0] > STEADY_MS) p = [[before, last[1], -Infinity]];      // steady until now
+                if (t - last[2] < SLOT_MS) { last[0] = t; last[1] = v; } else p.push([t, v, t]);
             }
             seen = t;
             while (p.length > 3 && t - p[0][0] > winMs) p.shift();
@@ -76,7 +82,7 @@ function createTrip(cfg, startMs) {
     const s = {
         startMs, lastT: null, km: 0, evKm: 0, regenKwh: 0, coastSec: 0, driveSec: 0,
         stops: 0, slows: 0, smooth: 0, hard: 0, launches: 0, gentle: 0, hardLaunch: 0, kicks: 0, points: 0, evPointKm: 0,
-        maxLaunchG: 0, ambient: null, brake: null, launch: null, coast: null, lastKick: -Infinity, regenBonus: 0,
+        maxLaunchG: 0, ambient: null, brake: null, stood: false, launch: null, coast: null, lastKick: -Infinity, regenBonus: 0,
         cur: { coastSec: 0, recup: 0, drive: 0, ev: false, speed: 0, t: null },
     };
     const ev = (out, kind, points, text, note) => { s.points += points; out.push(note ? { kind, points, text, note } : { kind, points, text }); };
@@ -86,7 +92,7 @@ function createTrip(cfg, startMs) {
         s.brake = null;
         if (!b) return;
         const drop = b.v0 - b.vMin;
-        if (!stopped && drop < C.slowDropKmh) return;          // a brush of the brake: nothing
+        if (!stopped && (drop < C.slowDropKmh || !b.braked)) return;       // a brush of the brake, or only a hill: nothing
         const peak = b.peak, regen = b.n ? b.recupSum / b.n : 0;
         const note = (stopped ? 'stop' : 'slow-down') + ' from ' + Math.round(b.v0) + (stopped ? '' : ' to ' + Math.round(b.vMin)) + ' km/h, peak ' + peak.toFixed(2) + ' g';
         if (stopped) s.stops++; else s.slows++;
@@ -125,13 +131,18 @@ function createTrip(cfg, startMs) {
         }
         if (recup > 0) s.regenKwh += recup / 100 * C.regenKwAtFull * dt / 3600;
         // braking phases
-        if (!s.brake && g < -C.brakeG && v > 15) s.brake = { v0: Math.max(v, acc.from()), vMin: v, peak: 0, recupSum: 0, n: 0, calm: 0 };
+        // the speed-based g comes about 0.4 s late, so the speed it began from counts; once a stop: not again from the same window
+        if (v > 10) s.stood = false;
+        const v0 = Math.max(v, acc.from());
+        if (!s.brake && !s.stood && g < -C.brakeG && v0 > C.brakeFromKmh) s.brake = { v0, vMin: v, peak: 0, recupSum: 0, n: 0, calm: 0, felt: 0, braked: false };
         if (s.brake) {
             const b = s.brake;
             b.peak = Math.max(b.peak, -g); b.vMin = Math.min(b.vMin, v);
             if (g < -C.brakeEndG) { b.recupSum += recup; b.n++; }   // only while it brakes
             b.calm = g > -C.brakeEndG ? b.calm + dt : 0;
-            if (v < 3) endBrake(out, true);
+            b.felt = push < -C.brakeFeltG ? b.felt + dt : 0;
+            if (b.felt >= C.brakeFeltSec) b.braked = true;
+            if (v < 3) { s.stood = true; endBrake(out, true); }
             else if (v >= C.brakeRollKmh ? b.calm >= C.brakeEndSec : v > b.vMin + 5) endBrake(out, false);
         }
         // launches: every one from its own start

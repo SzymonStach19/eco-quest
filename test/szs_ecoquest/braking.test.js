@@ -8,13 +8,18 @@ const { createTrip, createAccel } = require('../../apps/szs_ecoquest/trip');
 const G = 9.80665, T0 = new Date('2026-12-19T10:00:00').getTime();
 /**
  * plan: steps { a: m/s2, to: km/h } or { a, sec }, each with slope (%), coast: no pedal at all; o: { holes: potholes a
- * second, speedMs: how often the speed comes, eco }.
+ * second, speedMs: how often the speed comes, eco, v0: km/h at the start, busyMs: for this long in every second the app is
+ * busy, and what came meanwhile is handed over at once with the time of that moment, as main.js stamps it }.
  * The pedal moves at 2.5 m/s3, as a foot does; the last bit of braking goes at once when the car stands.
  */
 function road(plan, o) {
-    o = Object.assign({ holes: 0, speedMs: 100, eco: false }, o);
+    o = Object.assign({ holes: 0, speedMs: 100, eco: false, v0: 0, busyMs: 0 }, o);
     const trip = createTrip(cfg, T0), events = [];
-    let seed = 7, t = T0, v = 0, a = 0, speed = 0, shake = 0;
+    let seed = 7, t = T0, v = o.v0, a = 0, speed = o.v0, shake = 0, wait = [];
+    const hand = () => {
+        wait.forEach((x) => trip.feed(x, t).forEach((e) => { if (['ev', 'coast', 'regen'].indexOf(e.kind) < 0) events.push(e); }));
+        wait = [];
+    };
     const rnd = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
     const step = (target, slope, coast) => {
         a += Math.max(-0.05, Math.min(0.05, target - a));
@@ -24,14 +29,15 @@ function road(plan, o) {
         if (v > 10 && rnd() < o.holes * 0.02) shake += (rnd() < 0.5 ? -1 : 1) * (0.12 + 0.1 * rnd());
         t += 20;
         if ((t - T0) % o.speedMs === 0) speed = Math.round(v * 64) / 64;
-        trip.feed({ speed, rpm: 0, gLong: a / G + (slope || 0) / 100 + shake, recup: a < -0.3 && !coast ? 35 : 0, drive: a > 0.3 && !coast ? 30 : 0, eco: o.eco }, t)
-            .forEach((e) => { if (['ev', 'coast', 'regen'].indexOf(e.kind) < 0) events.push(e); });
+        wait.push({ speed, rpm: 0, gLong: a / G + (slope || 0) / 100 + shake, recup: a < -0.3 && !coast ? 35 : 0, drive: a > 0.3 && !coast ? 30 : 0, eco: o.eco });
+        if ((t - T0) % 1000 >= o.busyMs) hand();
     };
     plan.forEach((p) => {
         if (p.sec) { for (let i = 0; i < p.sec * 50; i++) step(p.a || 0, p.slope, p.coast); return; }
         const up = p.to > v;
         for (let i = 0; i < 6000 && (up ? v < p.to : v > p.to); i++) step(p.a, p.slope);
     });
+    hand();
     return { kinds: events.map((e) => e.kind), events, sum: trip.summary(t) };
 }
 const go = (a, to, slope) => [{ a, to, slope }, { sec: 5, slope }], halt = (a, slope) => [{ a: -a, to: 0, slope }, { sec: 5, slope }];
@@ -63,6 +69,47 @@ module.exports = [
         const r = road(go(1.3, 55).concat([{ a: -1.4, to: 13 }, { sec: 6 }], halt(1.0)));
         assert.deepStrictEqual(r.kinds, ['gentle', 'smooth']);
         assert.deepStrictEqual([r.sum.stops, r.sum.slows], [1, 0]);
+    }],
+    ['braking from low speed counts too, once', () => {
+        const from = (v0, a) => road([{ sec: 3 }, { a: -a, to: 0 }, { sec: 3 }], { v0 }).kinds;
+        assert.deepStrictEqual([from(17, 1.4), from(19, 1.4), from(20, 2.9)], [['smooth'], ['smooth'], ['stop']]);
+        // a foot that stamps: the braking is there at once
+        const stamp = (v0, a) => {
+            const trip = createTrip(cfg, T0), kinds = [];
+            let v = v0;
+            for (let t = 100; t < 8000; t += 100) {
+                if (t > 2000) v = Math.max(0, v - a * 0.1 * 3.6);
+                trip.feed({ speed: v, rpm: 0, gLong: t > 2000 && v > 0 ? -a / G : 0, drive: 20 }, T0 + t).forEach((e) => { if (e.kind !== 'ev') kinds.push(e.kind); });
+            }
+            return kinds;
+        };
+        [[16, 8], [18, 5], [22, 5], [25, 6], [40, 9]].forEach((x) => assert.deepStrictEqual(stamp(x[0], x[1]), ['hardStop'], x[0] + ' km/h at ' + x[1] + ' m/s2'));
+        assert.deepStrictEqual(from(12, 1.4), [], 'a queue');
+    }],
+    ['samples that waited while the app was busy do not make a soft drive look rough', () => {
+        [100, 200, 300, 500].forEach((busyMs) => {
+            const r = road(times(3, go(1.37, 48).concat(halt(1.37))), { busyMs });
+            assert.deepStrictEqual(r.kinds, times(3, ['gentle', 'smooth']), busyMs + ' ms: ' + r.events.map((e) => e.note).join('; '));
+        });
+        // braking that begins while the app is busy: the old steady speed comes late too, with the same time as the new ones
+        const acc = createAccel(cfg.trip.accWinMs);
+        let top = 0;
+        const at = (ms) => (ms < 3000 ? 60 : 60 - (ms - 3000) / 1000 * 5);             // 0.14 g from the third second on
+        for (let ms = 20; ms < 6000; ms += 20) {
+            const burst = ms % 1000 === 500;
+            if (ms % 1000 < 500) continue;
+            for (let k = burst ? ms - 500 : ms; k <= ms; k += 20) top = Math.max(top, -acc.feed(at(Math.floor(k / 100) * 100), T0 + ms));
+        }
+        assert.ok(top > 0.13 && top < 0.16, 'at most ' + top);
+        assert.deepStrictEqual(road(go(4.2, 55).concat(halt(5.0)), { busyMs: 300 }).kinds.filter((k) => k !== 'kick'), ['hardLaunch', 'hardStop']);
+    }],
+    ['a foot off on a climb is no braking; a brake or a stop there is', () => {
+        const up = (o) => road([{ sec: 3, slope: 6 }, { a: -0.08 * G, to: 45, slope: 6, coast: true }, { a: 0, sec: 4, slope: 6 }], Object.assign({ v0: 75 }, o));
+        assert.deepStrictEqual(up().kinds, []);
+        assert.deepStrictEqual(up({ holes: 0.33 }).kinds, [], 'potholes neither');
+        assert.deepStrictEqual(road([{ sec: 3, slope: 6 }, { a: -1.6, to: 45, slope: 6 }, { sec: 4, slope: 6 }], { v0: 75 }).kinds, ['slow'], 'the brake pedal');
+        assert.deepStrictEqual(road([{ sec: 3 }, { a: -0.8, to: 45 }, { sec: 4 }], { v0: 75 }).kinds, ['slow'], 'recuperation on the flat');
+        assert.deepStrictEqual(road([{ sec: 3, slope: 6 }, { a: -0.8, to: 0, slope: 6 }, { sec: 3, slope: 6 }], { v0: 60 }).kinds, ['smooth'], 'a stop is a stop');
     }],
     ['brakes for a bend and drives on: a slow-down, not a stop', () => {
         const r = road(go(1.3, 60).concat([{ a: -1.4, to: 18 }, { sec: 3 }, { a: 1.2, to: 48 }, { sec: 4 }]));

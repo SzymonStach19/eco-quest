@@ -8,11 +8,14 @@ module.exports = Object.freeze({
         regenKwAtFull: 60,      // kW at a 100 % recuperation needle, for the energy estimate [U] (Cluster+ learns ~0.6 kW per %)
         evPointEveryKm: 0.1,    // electric driving: points per this many km
         accWinMs: 800,          // how hard the car brakes / speeds up: from its speed over the last accWinMs (trip.js createAccel)
-        brakeG: 0.06,           // a braking phase starts under -brakeG (g) over 15 km/h
+        brakeG: 0.06,           // a braking phase starts under -brakeG (g)...
+        brakeFromKmh: 15,       // ...from over this speed
         brakeEndG: 0.02,        // ...and ends after brakeEndSec above -brakeEndG
         brakeEndSec: 1.5,
         brakeRollKmh: 20,       // ...but not under this speed: rolling up to the line belongs to the stop
-        slowDropKmh: 20,        // a braking phase that does not stop counts only if it took off this much speed
+        slowDropKmh: 20,        // a braking phase that does not stop counts only if it took off this much speed...
+        brakeFeltG: 0.05,       // ...and the sensor felt over this much braking (g) for brakeFeltSec: not only a climb
+        brakeFeltSec: 0.5,
         smoothG: 0.2,           // peak deceleration of a smooth stop / slow-down (g)
         hardG: 0.4,             // over this: hard braking
         regenBonusPct: 30,      // the recuperation needle's average over a braking phase for the "Full regen" bonus
