@@ -39,10 +39,10 @@ const SLOT_MS = 50;                                                 // speeds th
  * (a wheel sensor's jump from 0 to 2 km/h is no launch). from() -> the speed at the start of that window.
  * Samples that waited while the app was busy all come at one time: only the newest of them is true now, so it is the one
  * point of that moment (several speeds at one time read as a much steeper change), and a speed that was steady was so
- * until the sample before that moment.
+ * until the sample before that moment, or one usual gap between samples ago (gaps: not every car need send ten a second).
  */
 function createAccel(winMs) {
-    let p = [], seen = null, slot = null, before = null;            // p: [ms, km/h, its slot's start] at every change of the speed
+    let p = [], seen = null, slot = null, before = null, gaps = [100];            // p: [ms, km/h, its slot's start] at every change of the speed
     return {
         from: () => p[0][1],
         feed(v, t) {
@@ -50,13 +50,16 @@ function createAccel(winMs) {
             if (slot === null || t < slot || t - slot >= SLOT_MS) { before = seen; slot = t; }      // before: the last sample before this moment's
             if (!last || t < seen || t - seen > 2000 || (v > 0) !== (last[1] > 0)) p = [[t, v, t]];
             else if (v !== last[1]) {
-                if (seen - last[0] > STEADY_MS) p = [[before, last[1], -Infinity]];      // steady until now
+                // steady until now: until the sample before this one, as far back as samples usually lie apart
+                const gap = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
+                if (seen - last[0] > STEADY_MS) p = [[Math.min(before, t - gap), last[1], -Infinity]];
+                else if (t - last[2] >= SLOT_MS && last[2] > 0) { gaps.push(t - last[0]); if (gaps.length > 9) gaps.shift(); }
                 if (t - last[2] < SLOT_MS) { last[0] = t; last[1] = v; } else p.push([t, v, t]);
             }
             seen = t;
             while (p.length > 3 && t - p[0][0] > winMs) p.shift();
             const end = p[p.length - 1], t0 = p[0][0];
-            if (p.length < 3 || t - t0 < winMs / 2 || t - end[0] > STEADY_MS) return 0;
+            if (p.length < 2 || t - t0 < winMs / 2 || t - end[0] > STEADY_MS) return 0;
             let n = 0, st = 0, sv = 0, stt = 0, stv = 0;
             const add = (ms, kmh) => { const x = (ms - t0) / 1000; n++; st += x; sv += kmh; stt += x * x; stv += x * kmh; };
             p.forEach((q) => add(q[0], q[1]));

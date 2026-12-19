@@ -135,9 +135,22 @@ module.exports = [
     ['a middling stop (0.28 g) and start (0.24 g) are ordinary ones', () => {
         assert.deepStrictEqual(road(go(2.35, 55).concat(halt(2.75))).kinds, ['launch', 'stop']);
     }],
-    ['a car that sends its speed only once a second is rated the same', () => {
-        const r = road(times(3, go(1.3, 55).concat(halt(1.4))).concat(go(4.2, 55), halt(5.0)), { speedMs: 1000 });
-        assert.deepStrictEqual([r.sum.gentle, r.sum.smooth, r.sum.hardLaunch, r.sum.hard], [3, 3, 1, 1]);
+    ['a car that sends its speed less often, or more often, is rated the same', () => {
+        [20, 60, 200, 500, 1000].forEach((speedMs) => {
+            const r = road(times(3, go(1.3, 55).concat(halt(1.4))).concat(go(2.35, 55), halt(3.4), go(4.2, 55), halt(5.0)), { speedMs });
+            assert.deepStrictEqual(r.kinds.filter((k) => k !== 'kick'), times(3, ['gentle', 'smooth']).concat(['launch', 'stop', 'hardLaunch', 'hardStop']),
+                'every ' + speedMs + ' ms: ' + r.events.map((e) => e.note).join('; '));
+        });
+        // a foot that stamps at any moment between two samples: 0.36 g must never read as 0.4
+        [50, 100, 200, 500, 1000].forEach((every) => {
+            for (let late = 0; late < every; late += 20) {
+                const acc = createAccel(cfg.trip.accWinMs), brake = 20000 + late;
+                const at = (ms) => (ms < 8000 ? 80 - ms / 1000 * 3 : ms < brake ? 56 : Math.max(0, 56 - (ms - brake) / 1000 * 0.36 * G * 3.6));
+                let top = 0;
+                for (let ms = 20; ms < 24000; ms += 20) { const g = acc.feed(at(Math.floor(ms / every) * every), T0 + ms); if (ms > 19000) top = Math.max(top, -g); }
+                assert.ok(top > 0.3 && top < 0.38, 'speed every ' + every + ' ms, ' + late + ' ms late: ' + top);
+            }
+        });
     }],
     ['the log gets what was measured', () => {
         const notes = road(go(1.3, 55).concat(halt(1.4))).events.map((e) => e.note);
