@@ -14,7 +14,7 @@ U góry zegarów aplikacja pokazuje logo M, a na HUD (domyślnie) albo na dole z
 ## Jak działa
 
 - **Trasa** (`session.js`, `trip.js`): zaczyna się od 3 km/h, kończy w P albo po 90 s postoju. Zdarzenia i ocena są
-  liczone w tle z prędkości, przyspieszenia, obrotów i wskazówki eDRIVE/CHARGE. Co 30 s trasa jest zapisywana na
+  liczone w tle z prędkości, obrotów i wskazówki eDRIVE/CHARGE, a żeglowanie też z czujnika przyspieszenia. Co 30 s trasa jest zapisywana na
   dysku, więc po odcięciu zasilania zostanie policzona przy następnym starcie.
 - **Postęp** (`progress.js`, `rules.js`): po trasie XP, seria, wyzwania, nagrody, osiągnięcia i zarobione trafiają do
   kierowcy, który zaczął trasę. Zapis do `player_<id>.json` w folderze danych aplikacji (zapis atomowy, uszkodzony plik
@@ -65,7 +65,8 @@ prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierow
 - **Wyświetlacz HUD:** pozycja wskaźnika na HUD (`config.js` → `hud`) i jego czytelność do sprawdzenia na aucie.
 
 W logu aplikacji (`szs_ecoquest.log` w folderze danych) co 5 minut jest linia `status:` z prędkością, wskazówką,
-biegiem i kierowcą, a przy każdej trasie `session: trip …`.
+biegiem i kierowcą, a przy każdej trasie `session: trip …`. Przy każdym hamowaniu i ruszaniu jest linia z tym, co
+zmierzono (`session: smooth, stop from 52 km/h, peak 0.14 g`).
 
 ## Instalacja (przez MGU Store, gdy będziesz gotów)
 

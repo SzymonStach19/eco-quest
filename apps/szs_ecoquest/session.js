@@ -127,6 +127,7 @@ function createSession(o) {
             lowSince = v < T.startKmh ? (lowSince === null ? t : lowSince) : null;
             const out = trip.feed(x, t);
             out.forEach((e) => {
+                if (e.note) info('session: ' + e.kind + ', ' + e.note);
                 events.push(e);
                 if (events.length > 40) events.shift();
                 try { if (o.onEvent) o.onEvent(e); } catch (err) { warn('session: onEvent: ' + err); }

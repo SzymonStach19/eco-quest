@@ -7,7 +7,8 @@
  *                                            soc %, ambient C, eco: false outside ECO PRO } (missing fields
  *                                            are null); events as they finish:
  *                                            { kind, points, text } (kind: smooth, stop, hardStop, slow, gentle,
- *                                            launch, hardLaunch, coast, kick, ev)
+ *                                            launch, hardLaunch, coast, kick, ev); a braking or a start also has
+ *                                            note: what was measured, for the app's log
  *   trip.summary(endMs) -> { km, evKm, regenKwh, coastSec, driveSec, stops, smooth, hard, launches, gentle,
  *                            hardLaunch, kicks, points, score 0..100, maxLaunchG, startMs, endMs, startHour, ambient }
  *                            (ends the open phases: call it once, at the end)
@@ -15,24 +16,70 @@
  *   trip.now()           -> what goes on this moment, for the cluster's indicator: { coastSec (0 when not coasting),
  *                            recup %, drive %, ev (engine off and moving), speed, t }
  *
+ * How hard the car brakes or speeds up comes from its speed (createAccel), not from the acceleration sensor: the sensor
+ * also feels hills (6 % reads as 0.06 g) and potholes, which made soft stops and starts look rough.
+ *
  * The rules (cfg.trip, config.js): a braking phase starts below brakeG with the car over 15 km/h and ends at a stop
- * (under 3 km/h) or when it stops braking; its peak deceleration rates it (smooth / normal / hard), a regen bonus when
- * the recuperation needle stayed high. A launch is from under 10 to over 50 km/h, rated by its peak acceleration.
- * Coasting is over 20 km/h with no drive power, little regen and no acceleration, only in ECO PRO (eco not false). Electric km are with the engine off.
+ * (under 3 km/h), or when the car is let roll for brakeEndSec. Under brakeRollKmh rolling does not end it: brakes, a few
+ * metres of rolling, then the stop is one stop. Its peak deceleration rates it (smooth / normal / hard), a regen bonus when
+ * the recuperation needle stayed high. A launch is from under 10 km/h until the car stops speeding up, over launchMinKmh,
+ * or reaches 50; every start has its own peak, and one that does not get that far does not count.
+ * Coasting is over 20 km/h with no drive power, little regen and nothing but the drag on the sensor, only in ECO PRO (eco not false). Electric km are with the engine off.
  * A kick (full power or over kickG) costs points, once per kickCooldownMs.
  */
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const STEADY_MS = 1500;                                             // the speed unchanged for this long: no acceleration
+
+/**
+ * The car's own acceleration in g from how its speed changes: least squares over the last winMs (the speed comes about
+ * ten times a second). feed(v km/h, tMs) -> g, 0 while the speed is steady and for the first moments after a standstill
+ * (a wheel sensor's jump from 0 to 2 km/h is no launch). from() -> the speed at the start of that window.
+ */
+function createAccel(winMs) {
+    let p = [], seen = null;                                        // p: [ms, km/h] at every change of the speed
+    return {
+        from: () => p[0][1],
+        feed(v, t) {
+            const last = p[p.length - 1];
+            if (!last || t < seen || t - seen > 2000 || (v > 0) !== (last[1] > 0)) p = [[t, v]];
+            else if (v !== last[1]) {
+                if (seen - last[0] > STEADY_MS) p = [[seen, last[1]]];      // steady until now
+                p.push([t, v]);
+            }
+            seen = t;
+            while (p.length > 3 && t - p[0][0] > winMs) p.shift();
+            const end = p[p.length - 1], t0 = p[0][0];
+            if (p.length < 3 || t - t0 < winMs / 2 || t - end[0] > STEADY_MS) return 0;
+            let n = 0, st = 0, sv = 0, stt = 0, stv = 0;
+            const add = (ms, kmh) => { const x = (ms - t0) / 1000; n++; st += x; sv += kmh; stt += x * x; stv += x * kmh; };
+            p.forEach((q) => add(q[0], q[1]));
+            if (t > end[0]) add(t, v);                              // it still has that speed now
+            const d = n * stt - st * st;
+            return d > 0 ? (n * stv - st * sv) / d / 3.6 / 9.80665 : 0;
+        },
+    };
+}
+
+/** The acceleration sensor without the shake: its mean over about half a second. (g, tMs) -> g */
+function createSmooth() {
+    let s = null, at = 0;
+    return (g, t) => {
+        s = s === null || t < at || t - at > 2000 ? g : s + (g - s) * (1 - Math.exp((at - t) / 400));
+        at = t;
+        return s;
+    };
+}
 
 function createTrip(cfg, startMs) {
-    const C = cfg.trip;
+    const C = cfg.trip, acc = createAccel(C.accWinMs), sensor = createSmooth();
     const s = {
         startMs, lastT: null, km: 0, evKm: 0, regenKwh: 0, coastSec: 0, driveSec: 0,
         stops: 0, slows: 0, smooth: 0, hard: 0, launches: 0, gentle: 0, hardLaunch: 0, kicks: 0, points: 0, evPointKm: 0,
         maxLaunchG: 0, ambient: null, brake: null, launch: null, coast: null, lastKick: -Infinity, regenBonus: 0,
         cur: { coastSec: 0, recup: 0, drive: 0, ev: false, speed: 0, t: null },
     };
-    const ev = (out, kind, points, text) => { s.points += points; out.push({ kind, points, text }); };
+    const ev = (out, kind, points, text, note) => { s.points += points; out.push(note ? { kind, points, text, note } : { kind, points, text }); };
 
     function endBrake(out, stopped) {
         const b = s.brake;
@@ -41,12 +88,13 @@ function createTrip(cfg, startMs) {
         const drop = b.v0 - b.vMin;
         if (!stopped && drop < C.slowDropKmh) return;          // a brush of the brake: nothing
         const peak = b.peak, regen = b.n ? b.recupSum / b.n : 0;
+        const note = (stopped ? 'stop' : 'slow-down') + ' from ' + Math.round(b.v0) + (stopped ? '' : ' to ' + Math.round(b.vMin)) + ' km/h, peak ' + peak.toFixed(2) + ' g';
         if (stopped) s.stops++; else s.slows++;
-        if (peak > C.hardG) { s.hard++; ev(out, 'hardStop', C.pts.hardStop, 'Mocne hamowanie'); return; }
+        if (peak > C.hardG) { s.hard++; ev(out, 'hardStop', C.pts.hardStop, 'Mocne hamowanie', note); return; }
         const smooth = peak <= C.smoothG;
         if (smooth) s.smooth++;
         const base = stopped ? (smooth ? C.pts.smoothStop : C.pts.stop) : (smooth ? C.pts.smoothSlow : C.pts.slow);
-        ev(out, stopped ? (smooth ? 'smooth' : 'stop') : 'slow', base, stopped ? (smooth ? 'Płynne zatrzymanie' : 'Zatrzymanie') : (smooth ? 'Płynne zwolnienie' : 'Zwolnienie'));
+        ev(out, stopped ? (smooth ? 'smooth' : 'stop') : 'slow', base, stopped ? (smooth ? 'Płynne zatrzymanie' : 'Zatrzymanie') : (smooth ? 'Płynne zwolnienie' : 'Zwolnienie'), note);
         if (regen >= C.regenBonusPct) { s.regenBonus++; ev(out, 'regen', C.pts.regenBonus, 'Pełny odzysk'); }
     }
     function endCoast(out) {
@@ -63,7 +111,8 @@ function createTrip(cfg, startMs) {
         s.lastT = t;
         const v = isNum(x.speed) ? Math.max(0, x.speed) : null;
         if (v === null) return out;
-        const g = isNum(x.gLong) ? x.gLong : 0, recup = isNum(x.recup) ? x.recup : 0, drive = isNum(x.drive) ? x.drive : 0;
+        const g = acc.feed(v, t), recup = isNum(x.recup) ? x.recup : 0, drive = isNum(x.drive) ? x.drive : 0;
+        const push = isNum(x.gLong) ? sensor(x.gLong, t) : g;
         if (isNum(x.ambient)) s.ambient = x.ambient;
         // distance, electric distance, energy recovered, time on the move
         const dKm = v * dt / 3600;
@@ -76,29 +125,33 @@ function createTrip(cfg, startMs) {
         }
         if (recup > 0) s.regenKwh += recup / 100 * C.regenKwAtFull * dt / 3600;
         // braking phases
-        if (!s.brake && g < -C.brakeG && v > 15) s.brake = { v0: v, vMin: v, peak: 0, recupSum: 0, n: 0, calm: 0 };
+        if (!s.brake && g < -C.brakeG && v > 15) s.brake = { v0: Math.max(v, acc.from()), vMin: v, peak: 0, recupSum: 0, n: 0, calm: 0 };
         if (s.brake) {
             const b = s.brake;
-            b.peak = Math.max(b.peak, -g); b.vMin = Math.min(b.vMin, v); b.recupSum += recup; b.n++;
+            b.peak = Math.max(b.peak, -g); b.vMin = Math.min(b.vMin, v);
+            if (g < -C.brakeEndG) { b.recupSum += recup; b.n++; }   // only while it brakes
             b.calm = g > -C.brakeEndG ? b.calm + dt : 0;
             if (v < 3) endBrake(out, true);
-            else if (b.calm >= C.brakeEndSec) endBrake(out, false);
+            else if (v >= C.brakeRollKmh ? b.calm >= C.brakeEndSec : v > b.vMin + 5) endBrake(out, false);
         }
-        // launches
-        if (!s.launch && v < 10) s.launch = { peak: 0, armed: true };
-        if (s.launch) {
-            s.launch.peak = Math.max(s.launch.peak, g);
-            if (v >= 50) {
-                const p = s.launch.peak;
+        // launches: every one from its own start
+        if (v < 10 && g < C.launchEndG) s.launch = { peak: 0, calm: 0 };
+        else if (s.launch) {
+            const l = s.launch;
+            l.peak = Math.max(l.peak, g);
+            l.calm = g < C.launchEndG ? l.calm + dt : 0;
+            if (v >= 50 || (v >= C.launchMinKmh && l.calm >= C.launchEndSec)) {
+                const p = l.peak, note = 'start to ' + Math.round(v) + ' km/h, peak ' + p.toFixed(2) + ' g';
                 s.launch = null; s.launches++; s.maxLaunchG = Math.max(s.maxLaunchG, p);
-                if (p > C.hardLaunchG) { s.hardLaunch++; ev(out, 'hardLaunch', C.pts.hardLaunch, 'Ostre ruszanie'); }
-                else if (p <= C.gentleG) { s.gentle++; ev(out, 'gentle', C.pts.gentle, 'Łagodne ruszanie'); }
-                else ev(out, 'launch', C.pts.launch, 'Ruszanie');
+                if (p > C.hardLaunchG) { s.hardLaunch++; ev(out, 'hardLaunch', C.pts.hardLaunch, 'Ostre ruszanie', note); }
+                else if (p <= C.gentleG) { s.gentle++; ev(out, 'gentle', C.pts.gentle, 'Łagodne ruszanie', note); }
+                else ev(out, 'launch', C.pts.launch, 'Ruszanie', note);
             }
         }
         // coasting: only in ECO PRO, where BMW's coasting works (elsewhere a lifted foot is engine braking or regen);
-        // eco left out (the mode not read) counts as ECO PRO
-        const coasting = v > 20 && x.eco !== false && drive <= C.coastMaxDrive && recup <= C.coastMaxRecup && Math.abs(g) < C.coastMaxG;
+        // eco left out (the mode not read) counts as ECO PRO. Here the sensor is the better judge: on any hill a car that
+        // rolls freely makes it feel only the drag, while its speed grows or falls by itself
+        const coasting = v > 20 && x.eco !== false && drive <= C.coastMaxDrive && recup <= C.coastMaxRecup && Math.abs(push) < C.coastMaxG;
         if (coasting) { s.coast = s.coast || { sec: 0 }; s.coast.sec += dt; s.coastSec += dt; } else endCoast(out);
         s.cur = { coastSec: s.coast ? s.coast.sec : 0, recup, drive, ev: engineOff && v > 2, speed: v, t };
         // kicks: full power or a hard push, at most one a cooldown
@@ -126,4 +179,4 @@ function createTrip(cfg, startMs) {
     return { feed, summary, peek: (t) => summary(t, true), now: () => Object.assign({}, s.cur), live: () => ({ km: s.km, evKm: s.evKm, points: Math.max(0, Math.round(s.points)), regenKwh: s.regenKwh }) };
 }
 
-module.exports = { createTrip };
+module.exports = { createTrip, createAccel };

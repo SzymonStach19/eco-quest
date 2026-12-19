@@ -7,17 +7,24 @@ osiągnięcia, wyzwania, nagrody), więc każdą można zmienić jedną linijką
 
 | Zdarzenie | Warunek | Punkty |
 |---|---|---|
-| Płynne zatrzymanie | hamowanie do zera, maks. 0,2 g | +20 |
+| Płynne zatrzymanie | hamowanie do zera, maks. 0,2 g (dotoczenie się pod światła to dalej jedno zatrzymanie) | +20 |
 | Zatrzymanie | 0,2–0,4 g | +6 |
 | Płynne zwolnienie | spadek o 20+ km/h bez zatrzymania, maks. 0,2 g | +10 |
 | Mocne hamowanie | ponad 0,4 g | −10 |
 | Pełny odzysk | średnio 30 %+ rekuperacji przy hamowaniu | +5 |
-| Łagodne ruszanie | 0→50 km/h, maks. 0,18 g | +15 |
+| Łagodne ruszanie | z miejsca do co najmniej 25 km/h, maks. 0,18 g | +15 |
 | Ruszanie | 0,18–0,32 g | +5 |
 | Ostre ruszanie | ponad 0,32 g | −8 |
 | Żeglowanie | tylko w ECO PRO, ponad 20 km/h, bez mocy i hamowania, 3 s+ | +1 / s |
 | Jazda na prądzie | silnik spalinowy wyłączony | +2 / 100 m |
 | Kick-down | pełna moc albo ponad 0,4 g | −5 (raz na 10 s) |
+
+Siła hamowania i ruszania jest liczona ze zmiany prędkości (ostatnie 0,8 s), a nie z czujnika przyspieszenia, bo ten czuje
+też górki i dziury. Ruszanie jest oceniane, gdy przestajesz przyspieszać albo przy 50 km/h, każde osobno.
+
+Od wersji 0.3.1 liczy się też każde ruszanie w mieście (wcześniej dopiero po przekroczeniu 50 km/h). Wyzwanie „3 łagodne
+ruszenia” i warunek „5 łagodnych ruszeń na trasie” są więc łatwiejsze, a ukryta „Lekka stopa” trudniejsza, bo psuje ją
+każde ostrzejsze ruszenie.
 
 **Ocena trasy 0–100:** 40 % płynne hamowanie, 20 % łagodne ruszanie, 25 % jazda na prądzie, 15 % żeglowanie, −4 za
 każde mocne zdarzenie. Trasa krótsza niż 300 m się nie liczy.
