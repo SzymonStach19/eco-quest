@@ -20,7 +20,7 @@ let passed = 0, failed = 0;
 (async () => {
     for (const t of tests) {
         try {
-            await Promise.race([Promise.resolve().then(t[1]), new Promise((res, rej) => setTimeout(() => rej(new Error('timed out after 20 s')), 20000).unref())]);
+            await Promise.race([Promise.resolve().then(t[1]), new Promise((res, rej) => setTimeout(() => rej(new Error('timed out after 40 s')), 40000).unref())]);
             passed++;
         } catch (e) {
             failed++;

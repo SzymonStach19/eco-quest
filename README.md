@@ -26,14 +26,21 @@ U góry zegarów aplikacja pokazuje logo M, a na HUD (domyślnie) albo na dole z
   bateria była ładowana, widać po naładowaniu na starcie następnej trasy) i koszt 100 km. Zasady w [ZASADY.md](ZASADY.md).
 - **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
-  HUD i zegary, Nigdzie. Na zegarach widżet multimediów znika, gdy coś jest tam narysowane (robią tak same zegary przy
-  `panel`), więc przy włączonym logo M widżetu multimediów nie ma (tak samo jak z M Logo Overlay). Bez logo i bez
-  wskaźnika nic nie jest rysowane.
+  HUD i zegary, Nigdzie. Co się wtedy dzieje z widgetami BMW,
+  jest niżej. Bez logo i bez wskaźnika nic nie jest rysowane.
   **To ustawienie jest osobne dla każdego profilu BMW**: zmiana zapisuje się dla kierowcy, który teraz jedzie
   (`players.json`, pole `where`), a gdy wsiada inny kierowca, ustawienie przełącza się na jego wybór. Kierowca, który
   jeszcze nic nie wybrał, zostaje przy tym, co ustawienie pokazuje w tej chwili.
+- **Logo i wskaźnik a widgety BMW** (ustawienie **Logo i wskaźnik na zegarach**). Gdy coś jest rysowane na całych
+  zegarach (cel `panel`), BMW chowa swój widget, np. multimedia. Na środku zegarów (cel `map`) widget powinien zostać, ale
+  sama nasza warstwa zasłoniłaby tam mapę BMW. Dlatego:
+  - **Zawsze, widgety BMW przy Waze** (domyślnie): gdy na środku jest mapa Waze, logo i wskaźnik są na niej, a widgety BMW
+    zostają. Bez Waze są na całych zegarach, bez widgetów BMW.
+  - **Tylko przy Waze, widgety zawsze**: bez Waze nie ma logo ani wskaźnika na zegarach, a widgety BMW są cały czas.
+
+  Że widget zostaje przy Waze, trzeba jeszcze sprawdzić na aucie.
 - **Logo M na zegarach** (`mlogo.js`): aplikacja sama rysuje logo M u góry zegarów, osobną warstwą (`panel`, z 93),
-  zawsze, gdy jest włączone (domyślnie tak). Ustawia się je w **Ustawieniach** (bez osobnej karty): Logo M na zegarach
+  gdy jest włączone (domyślnie tak); gdzie i kiedy, patrz wyżej. Ustawia się je w **Ustawieniach** (bez osobnej karty): Logo M na zegarach
   (wł./wył.), wysokość (domyślnie 550 px od dołu, co 20 px), lewo/prawo, rozmiar, cień (brak/lekki/mocny) i jasność. Listy są krótkie (do 14
   pozycji), bo długa lista w menu BMW psuje pokrętło iDrive. Zegary i HUD mają w cluster-render osobne sceny (`panel`
   0x010004f8, `hud` 0x01000400; sprawdzone na aucie), więc logo na zegarach i wskaźnik na HUD są widoczne naraz.
@@ -59,7 +66,7 @@ prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierow
   (w logu: `profiles: …`).
 - **Tryb jazdy** (`FES.statusFESVehicleDynamicSwitchHMI`): żeglowanie liczy się tylko w ECO PRO; bez tego sygnału w
   każdym trybie.
-- **Widżet multimediów na zegarach** znika, gdy wskaźnik jest widoczny, i wraca ok. 3 s po nim: tak robią same zegary,
+- **Widżet multimediów na zegarach** bez Waze znika, gdy wskaźnik jest widoczny, i wraca ok. 3 s po nim: tak robią same zegary,
   gdy usługa cluster-render coś pokazuje (README cluster-render).
 - **Moc odzysku przy pełnej wskazówce** (60 kW) to oszacowanie do liczenia kWh i kwoty.
 - **Wyświetlacz HUD:** pozycja wskaźnika na HUD (`config.js` → `hud`) i jego czytelność do sprawdzenia na aucie.

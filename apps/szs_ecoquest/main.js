@@ -161,6 +161,7 @@ mgu.run({
 
             /* ---------- the cluster ---------- */
             const kombi = createKombiOut({ ClusterRender, Canvas, draw: P.kombiToast, socketPath: process.env.ECOQUEST_CR_SOCKET || undefined, cfg, log, guard });
+            kombi.setPlace(get('clusterPlace'));
             kombi.setOffset(get('kombiDy'));
             kombi.setHudOffset(get('hudDy'));
             // the M logo at the top of the cluster (mlogo.js), its look from the settings (Ustawienia: "Logo M ..."): always
@@ -170,6 +171,10 @@ mgu.run({
             putLogo();
             log.info('logo: ' + JSON.stringify(logo.get()));
             const placesNow = () => placesOf(get('kombiWhere'));
+            // who draws on the middle of the cluster: asked only while something of ours may go there
+            const pollMap = guard('map poll', () => { if (logo.get().on || placesNow().panel) kombi.poll(); });
+            pollMap();
+            setInterval(pollMap, cfg.map.pollMs);
             let kombiWas = '';
             setInterval(guard('kombi', () => {
                 const now = Date.now();
@@ -251,6 +256,7 @@ mgu.run({
                 if (key === 'kombiWhere' && whereFor === store.active() && store.setWhere(whereFor, get('kombiWhere'))) log.info('indicator: ' + whereFor + ' chose ' + get('kombiWhere'));
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
+                if (key === 'clusterPlace') { kombi.setPlace(get('clusterPlace')); log.info('cluster: place ' + get('clusterPlace')); kombi.poll(); putLogo(); }
                 if (/^logo/.test(key)) { log.info('logo: ' + JSON.stringify(logo.get())); putLogo(); }
                 if (key === 'reset' && get('reset') === 'yes') {
                     settings.set('reset', 'no');

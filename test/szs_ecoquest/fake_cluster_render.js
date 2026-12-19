@@ -215,6 +215,7 @@ function createFake(socketPath, onMessage, framesDir, opts) {
         },
         writes(on) { writesOn = !!on; onMessage({ t: Date.now(), ev: 'ctl', writes: writesOn }); recompute(); },
         state: (name) => Object.assign({}, T[name]),
+        socketPath,
         statusText,
     };
 }

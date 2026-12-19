@@ -210,7 +210,7 @@ module.exports = [
                 assert.ok(it, k + ' in the settings');
                 assert.ok((it.steps || it.options || []).length <= 20, k + ': a short list (a long one breaks the knob)');
             });
-            await until(() => r.msgs.some((m) => m.op === 'layer' && m.kind === 'image' && m.target === 'panel' && m.z === LC.logo.z), 3000, 'the logo layer');
+            await until(() => r.msgs.some((m) => m.op === 'layer' && m.kind === 'image' && m.target === 'panel' && m.z === LC.logo.z), LC.map.backMs + 4000, 'the logo layer');
             const lg = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z)[0];
             assert.ok(lg.y + lg.h / 2 < 260, 'at the top of the cluster: y ' + lg.y);
             assert.ok(Math.abs(lg.x + lg.w / 2 - 960) <= 1, 'in the middle');
@@ -234,6 +234,67 @@ module.exports = [
             await until(() => visibleOf(r.msgs, lg2.ref) === false, 2000, 'the logo hidden');
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
+    }],
+    ['main: "only with Waze": the logo and the indicator go on the map, over Waze\'s, and never on the panel: BMW\'s own widget stays', async () => {
+        const r = await start({ kombiWhere: 'panel', clusterPlace: 'map' }), LC = require('../../apps/szs_ecoquest/config');
+        const { ClusterRender } = require('../../apps/szs_ecoquest/cluster_render_client');
+        const logoOf = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.logoZ);
+        const mapWanted = () => r.fake.state('map').state;
+        let waze = null;
+        const wazeOn = () => {
+            const c = new ClusterRender('waze-on-cluster', r.fake.socketPath);
+            c.on('refused', () => {}); c.connect();
+            c.pixels(c.image({ target: 'map', klass: 'content', z: 0, x: 0, y: 0, w: 64, h: 64, visible: true }), null, Buffer.alloc(64 * 64 * 4, 255));
+            return c;
+        };
+        try {
+            const it = SPEC.settings.filter((x) => x.key === 'clusterPlace')[0];
+            assert.strictEqual(it.default, 'auto');
+            // nobody on the map: BMW's own map is there, so nothing of ours comes
+            await until(() => r.msgs.filter((m) => m.op === 'status').length >= 2, 4000, 'the service asked who is on the map');
+            r.car.kmh = 50; r.car.recup = 45;
+            await until(() => r.lines.some((l) => /trip started/.test(l)), 3000, 'a trip');
+            await wait(LC.map.backMs + 1500);
+            assert.strictEqual(layerOps(r.msgs).length, 0, 'no layer of ours: ' + JSON.stringify(layerOps(r.msgs)));
+            assert.strictEqual(mapWanted(), 'idle');
+            // Waze comes: the logo and the indicator over it
+            waze = wazeOn();
+            await until(() => logoOf().length === 1 && visibleOf(r.msgs, logoOf()[0].ref) === true, 4000, 'the logo over Waze');
+            const lg = logoOf()[0];
+            assert.ok(Math.abs(lg.x + lg.w / 2 - 544) <= 1 && lg.y >= 0 && lg.y + lg.h / 2 < 140, 'in the middle, at the top of the map: ' + lg.x + ', ' + lg.y);
+            await until(() => r.msgs.some((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.kombiZ), 3000, 'the indicator');
+            const ind = r.msgs.filter((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.kombiZ)[0];
+            assert.ok(ind.x >= 0 && ind.x + ind.w <= 1088 && ind.y >= 0 && ind.y + ind.h <= 480, 'inside the map: ' + JSON.stringify(ind));
+            assert.ok(!r.msgs.some((m) => m.op === 'layer' && m.target === 'panel'), 'nothing on the panel');
+            // Waze goes: ours goes too and BMW's map may come back
+            waze.close(); waze = null;
+            await until(() => visibleOf(r.msgs, lg.ref) === false && visibleOf(r.msgs, ind.ref) === false, 4000, 'both gone with Waze');
+            await until(() => mapWanted() === 'idle', 2000, 'the map given back');
+            // "always": without Waze on the panel, as before; with Waze on its map, and back
+            r.settings.set('clusterPlace', 'auto');
+            const onPanel = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'panel' && m.z === LC.logo.z);
+            await until(() => onPanel().length === 1 && visibleOf(r.msgs, onPanel()[0].ref) === true, LC.map.backMs + 4000, 'the logo on the panel');
+            const n = logoOf().length;
+            waze = wazeOn();
+            await until(() => logoOf().length === n + 1 && visibleOf(r.msgs, logoOf()[n].ref) === true, 4000, 'with Waze: on its map');
+            assert.ok(r.msgs.some((m) => m.op === 'drop' && m.ref === onPanel()[0].ref), 'off the panel: BMW\'s widget may come back');
+            await until(() => r.fake.state('panel').state === 'idle', 3000, 'the panel given back');
+            waze.close(); waze = null;
+            await until(() => onPanel().length === 2 && visibleOf(r.msgs, onPanel()[1].ref) === true, LC.map.backMs + 6000, 'Waze gone: the panel again');
+            await until(() => mapWanted() === 'idle', 2000, 'the map given back again');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { if (waze) waze.close(); await r.stop(); }
+    }],
+    ['cluster: who is on the map, from the service\'s own status text', () => {
+        const { mapTaken, onMap } = require('../../apps/szs_ecoquest/kombi'), M = require('../../apps/szs_ecoquest/config').map;
+        const L = (app, target, st) => 'layer 4 video of ' + app + ' on ' + target + ', content z 0: ' + st + '\n';
+        assert.strictEqual(mapTaken(L('waze-on-cluster', 'map', 'shown'), 'szs_ecoquest'), true);
+        assert.strictEqual(mapTaken(L('szs_ecoquest', 'map', 'shown'), 'szs_ecoquest'), false, 'ours does not count');
+        assert.strictEqual(mapTaken(L('iteriodev-turnview', 'map', 'hidden') + L('waze-on-cluster', 'map', 'waiting - target parked'), 'szs_ecoquest'), false);
+        assert.strictEqual(mapTaken(L('waze-on-cluster', 'hud', 'shown'), 'szs_ecoquest'), false);
+        assert.strictEqual(mapTaken(null, 'x'), false);
+        assert.deepStrictEqual(onMap({ x: 900, y: 20, w: 120, h: 60 }, M), { x: 484, y: 0 });
+        assert.deepStrictEqual(onMap({ x: 642, y: 600, w: 660, h: 96 }, M), { x: 226, y: 384 });
     }],
 ];
 function cfgCoastWait() { return (require('../../apps/szs_ecoquest/config').kombi.coastMinSec + 1) * 1000; }

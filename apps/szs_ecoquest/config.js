@@ -87,10 +87,14 @@ module.exports = Object.freeze({
         size: { min: 16, max: 124, def: 40 },
         bright: { min: 20, max: 100, def: 100 },
     },
-    // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
+    // the middle of the cluster (cluster-render's `map` target): where it lies on the 1920 x 720 panel, and what of ours goes
+    // on it: over Waze's map (content, z 0), under what others put on top of that. A status older than staleMs is none;
+    // nobody on the map for backMs: the cluster's place is the panel again (setting "auto")
+    map: { x: 416, y: 120, w: 1088, h: 480, logoZ: 6, kombiZ: 5, staleMs: 4000, pollMs: 1000, backMs: 4000 },
     // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where
     // it sits on the X5's HUD, to be checked on the car
     hud: { klass: 'content', z: 92, x: 160, y: 300, w: 480, h: 96, baseline: 58, scale: 1.0 },
+    // the car's raw values (BMW scalings): value = raw x factor + offset; invalid = no value
     scaling: {
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
         batteryTemp: { factor: 1, offset: -50, invalid: 255 },
