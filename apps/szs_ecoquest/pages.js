@@ -6,7 +6,8 @@
  * Pure drawing: no I/O, Node 8.
  *
  *   TABS                          the page tabs (the kit's tab bar: G.frame)
- *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost }, rank: rows, me, table, sort, act
+ *   draw(i, cv, t, m)             page i; m = { v: progress.view, trip: { live, last, events, ghost: the last trip's score against
+ *                                 the driver's best earlier trip of a similar length }, rank: rows, me, table, sort, act
  *                                 ('season' | 'earned' | 'league': Liga hybrydy's rows from league.table), league: cfg.league,
  *                                 ach: [{ name, desc, rarity, hidden, got, f }], achPage, parked, seasonName, toast }
  *   toast(cv, cx, y, e)           a moment on the centre screen (m.toast draws one over the page)
@@ -172,8 +173,8 @@ function home(cv, t, m) {
     const v = m.v, y0 = TOP, cw = (W - 2 * M - 2 * GAP) / 3;
     // the driver: level, XP, streak
     card(cv, M, y0, cw, H);
-    title(cv, v.name, M + 28, y0 + 48);
-    pill(cv, v.tier + (v.stars ? ' ' + new Array(v.stars + 1).join('★') : ''), M + cw - 28, y0 + 24, METAL[v.tierIndex], 'right');
+    const pw = pill(cv, v.tier + (v.stars ? ' ' + new Array(v.stars + 1).join('★') : ''), M + cw - 28, y0 + 24, METAL[v.tierIndex], 'right');
+    title(cv, fit(cv, v.name, cw - 56 - pw - 16, 24, 'bold'), M + 28, y0 + 48);
     text(cv, 'Poziom', M + 28, y0 + 112, 19, C.sub);
     text(cv, v.level, M + 28, y0 + 214, 120, C.text, 'left', 'num');
     const r = M + cw - 28;
@@ -396,7 +397,7 @@ function league(cv, t, m) {
         text(cv, isNum(r.per100) ? money(r.per100) : '-', X.cost, y + 41, 20, C.sub, 'right');
     });
     if (rows.length < 2) text(cv, 'Każdy profil BMW to osobny gracz: wsiądź na swoim profilu, żeby dołączyć', W / 2, y0 + H - 30, 18, C.faint, 'center');
-    else if (m.league) text(cv, '+' + m.league.evKmPts + ' za km na prądzie  ·  +' + m.league.plugPts + ' za podłączenie po postoju  ·  -' + m.league.emptyPts + ' za pustą baterię zostawioną innym', W / 2, y0 + H - 22, 16, C.faint, 'center');
+    else if (m.league && rows.length < 5) text(cv, '+' + m.league.evKmPts + ' za km na prądzie  ·  +' + m.league.plugPts + ' za podłączenie po postoju  ·  -' + m.league.emptyPts + ' za pustą baterię zostawioną innym', W / 2, y0 + H - 22, 16, C.faint, 'center');
 }
 
 /* ---------- moments as they happen ---------- */

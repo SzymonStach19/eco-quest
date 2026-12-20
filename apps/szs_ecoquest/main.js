@@ -71,19 +71,23 @@ mgu.run({
             ss.recover(Date.now());
 
             const vals = { recup: null, drive: null, needleAt: null, soc: null, fuel: null, ambient: null, mode: null };
-            let fuelLogged = 0;
+            let fuelLogged = 0, oddMode = null;
+            /** The needle's last value counts for a while, and at rest (0 / 0) for as long as the car sends anything at all. */
+            const needleKnown = (now) => isNum(vals.needleAt) && (now - vals.needleAt <= cfg.needle.holdMs || (vals.drive === 0 && vals.recup === 0));
             const scAmbient = (raw) => { const c = cfg.scaling.ambient; return isNum(raw) && raw !== c.invalid ? raw * c.factor + c.offset : null; };
             const extra = {
+                // (the drive torque comes from the same interface as the driving mode: the kit's group 'torque')
                 [EFF2]: {
                     statusPowerRelativHybrid: guard('needle', (x) => { const n = H.decodeNeedle(x); if (n) { vals.drive = n.drive; vals.recup = n.recup; vals.needleAt = Date.now(); } }),
                     statusChargeOfBatteryHybrid: guard('hv charge', (x) => { const s = H.decodeSoc(x); if (s !== null) vals.soc = s; }),
                 },
                 [FES]: {
+                    // (while the car starts up or falls asleep it names no mode: the last one stays)
                     statusFESVehicleDynamicSwitchHMI: guard('driving mode', (x) => {
-                        const m = H.decodeDriveMode(x);
+                        const m = H.decodeDriveMode(x), odd = !m && x ? JSON.stringify(x).slice(0, 200) : null;
                         if (m && (!vals.mode || vals.mode.name !== m.name)) log.info('driving mode: ' + m.name + (m.eco ? '' : ' (no coasting)'));
-                        else if (!m && x) log.info('driving mode not read: ' + JSON.stringify(x).slice(0, 200));
-                        vals.mode = m;
+                        if (odd && odd !== oddMode) { oddMode = odd; log.info('driving mode not read: ' + odd); }
+                        if (m) vals.mode = m;
                     }),
                 },
                 [KOMBI_IF]: {
@@ -95,18 +99,25 @@ mgu.run({
                 },
                 [ENV]: { ExteriorTemperature: guard('outside temperature', (x) => { const a = scAmbient(x && x.temperatureExterior); if (a !== null) vals.ambient = a; }) },
             };
-            const car = new Car(ctx, ['rpm', 'speed', 'accel', 'gear'], extra);
+            const car = new Car(ctx, ['rpm', 'speed', 'accel', 'gear', 'torque'], extra);
             let stage, speed = null, sampleAt = 0;
+            // Who drives may turn out late: the head unit signs the driver in a little after the app (or the car) starts, as
+            // Guest before that. The trip under way: when it began, and whether its driver was signed in by then
+            let tripAt = 0, sure = true;
+            const tripBusy = (now) => !!ss.trip() && (sure || now - tripAt > cfg.profiles.lateMs);      // a switch waits for its end
+            /** The signed-in profile is a driver with a player of their own (not a Guest), and that player is the active one. */
+            const ownDriver = () => { const p = pr.current(); return !!p && store.links()[p] === store.active() && store.active() !== store.guest(); };
             car.onSample(guard('sample', (d) => {
                 if (d.demo) return;                         // the kit's demo drive never scores
-                const now = Date.now(), fresh = isNum(vals.needleAt) && now - vals.needleAt <= 3000;
+                const now = Date.now(), known = needleKnown(now);
                 // the car slept since the last sample (the app lived through it): the HV charge and the tank as they were
                 // before the park would hide a charge, so they wait for fresh values
                 if (sampleAt && now - sampleAt > cfg.league.sleepGapMs) { vals.soc = null; vals.fuel = null; log.info('league: the car slept, waiting for a fresh charge'); }
                 stage = d.stage; speed = isNum(d.speed) ? d.speed : speed; sampleAt = now;
                 const wasTrip = !!ss.trip();
-                ss.sample({ speed: d.speed, rpm: d.rpm, gLong: d.gLong, recup: fresh ? vals.recup : null, drive: fresh ? vals.drive : null,
+                ss.sample({ speed: d.speed, rpm: d.rpm, gLong: d.gLong, recup: known ? vals.recup : null, drive: known ? vals.drive : null, nm: d.torque,
                     ambient: vals.ambient, stage: d.stage, eco: vals.mode ? vals.mode.eco : undefined }, now);
+                if (!wasTrip && ss.trip()) { tripAt = now; sure = ownDriver(); }
                 if (!!ss.trip() !== wasTrip) changed();
             }));
 
@@ -124,7 +135,8 @@ mgu.run({
 
             /* ---------- every BMW driver profile is a player, the signed-in one drives ---------- */
             const pr = createProfiles({ store, cfg, log });
-            const told = (r) => { if (r) { say({ text: 'Jedzie: ' + r.name }, 5000); useWhere(r.id); changed(); } };
+            // a switch while a trip is under way (only such a late sign-in, or a Guest found out) takes the trip along
+            const told = (r) => { if (r) { ss.handTo(r.id, Date.now()); say({ text: 'Jedzie: ' + r.name }, 5000); useWhere(r.id); changed(); } };
             let profileShape = false;
             const asked = {};
             /** The profile's name and type, read once per profile: its player is created with the name (or as Gość). */
@@ -150,7 +162,8 @@ mgu.run({
             }
             const onProfile = guard('profile', (v) => {
                 if (!profileShape) { profileShape = true; log.info('profiles: first value ' + JSON.stringify(v).slice(0, 200)); }
-                told(pr.seen(v, !!ss.trip(), Date.now()));
+                told(pr.seen(v, tripBusy(Date.now()), Date.now()));
+                if (ownDriver()) sure = true;               // from now on a change waits for the trip's end
                 readName(pr.current());
             });
             ctx.signals.watch(SESSION, SESSION, { currentUserAccountReference: onProfile }, log, { pollMs: 30000 }).then(guard('profile watch', (s) => {
@@ -213,11 +226,11 @@ mgu.run({
                 const links = store.links(), owned = {};
                 Object.keys(links).forEach((k) => { owned[links[k]] = true; });
                 const list = drivers().map((p) => store.load(p.id)).filter((st) => owned[st.id] || st.id === store.guest() || st.totals.trips > 0 || st.id === store.active());
-                const d = new Date(now);
+                const d = new Date(now), last = lastTrip(st.history[0]);
                 if (ui0.toast && now >= ui0.toastUntil) ui0.toast = null;
                 return {
                     v, me, parked: standing(), achPage: ui0.achPage, table: ui0.table, sort: ui0.sort[ui0.table], act: acts, toast: ui0.toast,
-                    trip: { live, last: lastTrip(st.history[0]), events: ss.events() },
+                    trip: { live, last, events: ss.events(me), ghost: !live && last ? last.ghost : null },
                     rank: rankRows(list, now), league: cfg.league, seasonName: MONTHS[d.getMonth()] + ' ' + d.getFullYear(),
                     ach: v.ach.slice().sort((a, b) => (b.got - a.got) || (b.f - a.f)),
                 };
@@ -268,7 +281,9 @@ mgu.run({
                     statsAt = now;
                     const live = ss.live(now);
                     log.info('status: ' + (live ? 'trip ' + live.km.toFixed(1) + ' km, ' + live.points + ' pts' : 'no trip') + ', speed ' + (isNum(speed) ? speed.toFixed(0) : '-') +
-                        ', last sample ' + (sampleAt ? Math.round((now - sampleAt) / 1000) + ' s ago' : 'never') + ', needle ' + (isNum(vals.needleAt) ? 'drive ' + vals.drive + ' recup ' + vals.recup : 'none') +
+                        ', last sample ' + (sampleAt ? Math.round((now - sampleAt) / 1000) + ' s ago' : 'never') + ', needle ' +
+                        (isNum(vals.needleAt) ? 'drive ' + vals.drive + ' recup ' + vals.recup + ' (' + Math.round((now - vals.needleAt) / 1000) + ' s old)' : 'none') +
+                        ', torque ' + (isNum(d.torque) ? Math.round(d.torque) + ' Nm' : '-') + ', engine ' + (isNum(d.rpm) ? Math.round(d.rpm) + ' rpm' : '-') +
                         ', stage ' + (stage || '-') + ', driver ' + store.active() + ', mode ' + (vals.mode ? vals.mode.name : '-') + ', profile ' + (pr.current() || '-'));
                 }
             }), 1000);

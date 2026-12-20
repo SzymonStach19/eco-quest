@@ -24,17 +24,23 @@ module.exports = Object.freeze({
         launchMinKmh: 25,       // a launch counts from this speed...
         launchEndG: 0.03,       // ...once the car sped up by less than this for launchEndSec, or at 50 km/h
         launchEndSec: 1,
-        coastMaxDrive: 2,       // coasting: drive needle at most (%), regen at most (%), |g| under
-        coastMaxRecup: 8,
-        coastMaxG: 0.06,
+        coastFromKmh: 20,       // coasting: over this speed, with the petrol engine off...
+        coastMaxDrive: 1,       // ...the electric needle at zero (%): on the X5 45e it goes 0, 2, 3, 4... and read 2 at a steady 45-50 km/h
+        coastMaxNm: 10,         // ...the drive torque at most this (Nm) [U]: gas too light for the needle (a car without it: the needle alone)
+        coastMaxRecup: 8,       // ...recuperation at most (%)
+        coastMaxG: 0.06,        // ...and |g| on the sensor under this
         coastMinSec: 3,         // a coast phase shorter than this earns nothing
-        kickDrive: 95,          // a kick: drive needle at least (%), or acceleration over kickG
+        kickDrive: 95,          // a kick: drive needle at least (%), or the car's whole power at least kickKw (the X5 45e has
+        kickKw: 170,            // 290 kW: brisk driving 30-130, a kick-down 180-200), or acceleration over kickG
         kickG: 0.4,
         kickCooldownMs: 10000,
         pts: { smoothStop: 20, stop: 6, smoothSlow: 10, slow: 3, hardStop: -10, regenBonus: 5, gentle: 15, launch: 5,
             hardLaunch: -8, coastPerSec: 1, evStep: 2, kick: -5 },
         // the trip score 0..100: weights of the shares (they add up to 100) and the penalty per hard event
         score: { smooth: 40, gentle: 20, ev: 25, coast: 15, coastFull: 4, penalty: 4 },
+        // for the log only (trip.measured): the kW behind a percent of the needle, from the car's weight, its drag (rolling, and
+        // air times the speed squared, in g) and the sensor, while it pulls or brakes gently
+        measure: { massKg: 2500, rollG: 0.01, airG: 1.9e-6, maxG: 0.15, minPctSec: 60 },
         minKm: 0.3,             // a shorter trip is not counted
     },
     trips: {
@@ -45,7 +51,10 @@ module.exports = Object.freeze({
     streak: { minKm: 3, minScore: 50, perDay: 0.05, maxDays: 20 },   // multiplier 1 + perDay x days (at most maxDays)
     wallet: { fuelPrice: 6.5, elecPrice: 1.0, baseL100: 9.5, evKwh100: 24 },   // defaults of the settings (PLN, l/100 km, kWh/100 km)
     players: { max: 5 },        // one player per BMW profile (profiles.js), at most this many
-    profiles: { nameWaitMs: 10000 },   // a new profile's player waits this long for its name, then gets "Kierowca N"
+    profiles: {
+        nameWaitMs: 10000,      // a new profile's player waits this long for its name, then gets "Kierowca N"
+        lateMs: 180000,         // a trip begun before the driver was signed in is theirs when the sign-in comes within this
+    },
     // Liga hybrydy (league.js; the rules in ZASADY.md): monthly, its own points, no XP
     league: {
         evKmPts: 1,             // points per electric km
@@ -88,6 +97,7 @@ module.exports = Object.freeze({
         ambient: { factor: 0.5, offset: -40, invalid: 255 },
         batteryTemp: { factor: 1, offset: -50, invalid: 255 },
     },
+    needle: { holdMs: 30000 },  // the needle's last value counts this long without a new one (it may come only when it changes)
     checkpointMs: 30000,        // a trip under way is saved this often (the car may cut the power before the trip ends)
     statsLogMs: 300000,         // a status line in the log this often
     seasonGoal: 1000,           // season points (the month's XP) for the season badge

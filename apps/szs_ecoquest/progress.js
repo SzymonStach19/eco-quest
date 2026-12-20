@@ -85,10 +85,17 @@ function levelState(s, today) {
     }
 }
 
+/** Whole days from day a to day b ('YYYY-MM-DD'). */
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+/** The streak as it stands on a day: a missed day has halved it already (the next good trip adds its day to what is left). */
+function streakNow(s, day) {
+    const days = s.streak.days || 0;
+    return s.streak.lastDay && daysBetween(s.streak.lastDay, day) > 1 ? Math.floor(days / 2) : days;
+}
 /** The XP multiplier now: the streak's. */
 function multiplier(s, cfg, now) {
     const S = cfg.streak;
-    return Math.round((1 + S.perDay * Math.min(s.streak.days || 0, S.maxDays)) * 100) / 100;
+    return Math.round((1 + S.perDay * Math.min(streakNow(s, Rl.dayKey(now)), S.maxDays)) * 100) / 100;
 }
 
 function applyTrip(s, trip, cfg, prices, now) {
@@ -112,9 +119,8 @@ function applyTrip(s, trip, cfg, prices, now) {
     // the streak: a day with a qualifying trip; a missed day halves it instead of wiping it
     const S = cfg.streak;
     if (trip.km >= S.minKm && trip.score >= S.minScore && s.streak.lastDay !== day) {
-        const gap = s.streak.lastDay ? Math.round((new Date(day + 'T12:00:00') - new Date(s.streak.lastDay + 'T12:00:00')) / 86400000) : null;
-        let next = gap === 1 ? s.streak.days + 1 : gap === null ? 1 : Math.max(1, Math.floor(s.streak.days / 2) + 1);
-        s.streak.days = next;
+        const gap = s.streak.lastDay ? daysBetween(s.streak.lastDay, day) : null;
+        s.streak.days = gap === 1 ? s.streak.days + 1 : gap === null ? 1 : Math.floor(s.streak.days / 2) + 1;
         s.streak.lastDay = day; s.streak.best = Math.max(s.streak.best, s.streak.days);
         rep.lines.push('Seria ' + s.streak.days + (s.streak.days === 1 ? ' dzień' : ' dni'));
     }
@@ -164,7 +170,7 @@ function applyTrip(s, trip, cfg, prices, now) {
     s.history.unshift({ at: trip.endMs || now, km: round2(trip.km), evKm: round2(trip.evKm), score: trip.score, xp: gained, points: trip.points,
         smooth: trip.smooth, stops: trip.stops, slows: trip.slows, gentle: trip.gentle, launches: trip.launches,
         hard: trip.hard + trip.hardLaunch + trip.kicks, hardStops: trip.hard, hardLaunch: trip.hardLaunch, kicks: trip.kicks,
-        coastSec: Math.round(trip.coastSec || 0), regenKwh: round2(trip.regenKwh), pln: rep.pln });
+        coastSec: Math.round(trip.coastSec || 0), regenKwh: round2(trip.regenKwh), pln: rep.pln, ghost: rep.ghost });
     if (s.history.length > cfg.trips.historyKeep) s.history.length = cfg.trips.historyKeep;
     rep.xp = gained;
     return rep;
@@ -200,7 +206,7 @@ function view(s, cfg, now) {
     return {
         name: s.name, level: lv.level, into: atTop ? Math.min(lv.into, lv.need) : lv.into, need: lv.need,
         waiting: atTop ? Math.max(0, lv.into - lv.need) : 0, atTop, tier: tier.name, tierIndex: ls.tier, nextTier: Rl.TIERS[ls.tier + 1] ? Rl.TIERS[ls.tier + 1].name : null,
-        gate, stars: Rl.starsOf(ls.tier, lv.level), mult: multiplier(s, cfg, now), streak: s.streak, last: s.history[0] || null,
+        gate, stars: Rl.starsOf(ls.tier, lv.level), mult: multiplier(s, cfg, now), streak: Object.assign({}, s.streak, { days: streakNow(s, day) }), last: s.history[0] || null,
         earned: { total: s.wallet.pln, month: s.season.pln, last: s.history[0] ? s.history[0].pln : 0 }, wallet: s.wallet, season: s.season,
         seasonGoal: cfg.seasonGoal, totals: s.totals, records: s.records, themes: s.themes,
         daily: s.daily.ids.map((id) => chalView(Rl.DAILY, s.daily, id)), weekly: s.weekly.ids.map((id) => chalView(Rl.WEEKLY, s.weekly, id)),
@@ -230,4 +236,4 @@ function liveView(s, live, cfg, now) {
     return Object.assign(view(c, cfg, now), { liveXp: gain });
 }
 
-module.exports = { earnedOf, liveView, ranking, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };
+module.exports = { earnedOf, liveView, ranking, streakNow, newPlayer, repair, ensurePeriods, applyTrip, view, levelState, multiplier, checkAchievements };

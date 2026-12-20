@@ -38,7 +38,7 @@ module.exports = [
     ['coasting counted only in ECO PRO (or with the mode unknown)', () => {
         const run = (eco) => {
             const t = createTrip(cfg, 0);
-            for (let i = 1; i <= 200; i++) t.feed({ speed: 60, rpm: 1500, gLong: 0, recup: 0, drive: 0, eco }, i * 100);
+            for (let i = 1; i <= 200; i++) t.feed({ speed: 60, rpm: 0, gLong: 0, recup: 0, drive: 0, eco }, i * 100);
             return t.summary(20100).coastSec;
         };
         assert.ok(run(true) > 15, 'coasting in ECO PRO');

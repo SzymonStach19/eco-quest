@@ -87,7 +87,7 @@ module.exports = [
     }],
     ['the session shows coasting on the cluster while it goes on, and live figures', () => {
         const r = make();
-        let t = drive(r.ss, [[10, 0, 60], [5, 60, 60], [6, 60, 60, { coast: true }]], T0);
+        let t = drive(r.ss, [[10, 0, 60], [5, 60, 60], [6, 60, 60, { coast: true, ev: true }]], T0);
         const e = r.ss.indicator(t);
         assert.ok(e && e.kind === 'coast', JSON.stringify(e));
         assert.ok(e.sec >= 5, 'seconds ' + e.sec);

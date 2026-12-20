@@ -4,15 +4,17 @@
  * Field names and ranges follow Cluster+ (chyiz/idrive7-cluster-plus apps/cluster_metrics/signals.js, GPL-3.0; only the
  * names and limits are taken, the code here is our own), which reads them on a G30 530e. [U] on other PHEVs (X5 45e).
  *
- *   decodeNeedle(x)      Efficiencytainment2.statusPowerRelativHybrid -> { drive, recup } (% of the eDRIVE / CHARGE needle)
+ *   decodeNeedle(x)      Efficiencytainment2.statusPowerRelativHybrid -> { drive, recup } (% of the eDRIVE / CHARGE needle;
+ *                        one of them is always 0)
  *   decodeSoc(x)         Efficiencytainment2.statusChargeOfBatteryHybrid -> HV charge 0..100 %: the raw value counts
  *                        half percent (0..200; seen on the X5 45e: 109..115 while it charged), more is no value
  *   decodeHvTemp(x, sc)  Efficiencytainment2.statusBatteryTemperature -> C (sc: main.js's scaling, key batteryTemp)
  *   decodeOpMode(x)      Efficiencytainment2.statusOperatingModeHybrid -> the raw mode number (not mapped yet)
  *   decodeErange(x, mi)  KombiIF.displayRangeElectricVehicle -> km (mi: the value comes in miles)
  *   decodeDriveMode(x)   FES.statusFESVehicleDynamicSwitchHMI -> { name, eco } (the driving experience switch; eco: an
- *                        ECO PRO mode, where BMW's coasting works, incl. HYBRID ECO PRO) or null. Names and wire
- *                        numbers as the kit's ambient_config reads them.
+ *                        ECO PRO mode, where BMW's coasting works, incl. HYBRID ECO PRO) or null: also for what the
+ *                        car says while it starts up or falls asleep (INITIALISIERUNG, SIGNAL_UNBEFUELLT). Names and
+ *                        wire numbers as the kit's ambient_config reads them.
  *   edriveRpm(v, d, cfg, now)  the rpm the tach shows for "eDRIVE on the tach": the needle's drive % on the tach's scale
  *                        while the engine is off and the needle is fresh, else the engine's own rpm
  */
@@ -42,6 +44,7 @@ function decodeNeedle(x) {
     if (!r) return null;
     const d = r.displayActualValuePowerRelativeDrivingElectric, c = r.displayActualValuePowerRelativeRecuperation;
     if (!isNum(d) || !isNum(c) || d < 0 || c < 0 || d > 254 || c > 254) return null;    // 255: no value
+    if (d > 0 && c > 0) return null;                    // driving and recuperating at once: the signal not filled (15 / 15, seen parked)
     return { drive: Math.min(d, 100), recup: Math.min(c, 100) };
 }
 
@@ -80,7 +83,7 @@ function decodeDriveMode(x) {
     if (raw === undefined || raw === null || raw === '') return null;
     const n = isNum(raw) ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : null;
     const name = n !== null ? MODES[n] : String(raw).toUpperCase();
-    if (!name) return null;
+    if (!name || /^(SIGNAL|INIT|NICHT|UNBEKANNT|FEHLER|RESERV)/.test(name)) return null;
     return { name, eco: /ECO/.test(name) };
 }
 

@@ -52,6 +52,13 @@ module.exports = [
         const r = road(go(2.6, 45).concat(halt(1.4), go(1.3, 55), halt(1.4)));
         assert.deepStrictEqual(r.kinds, ['launch', 'smooth', 'gentle', 'smooth']);
     }],
+    ['a start that ends in braking at once (the next red light) counts too', () => {
+        const r = road([{ a: 1.3, to: 30 }].concat(halt(1.4)));
+        assert.deepStrictEqual(r.kinds, ['gentle', 'smooth']);
+        assert.ok(/^start to (29|3[0-2]) km\/h/.test(r.events[0].note), r.events[0].note);
+        assert.deepStrictEqual(road([{ a: 3.6, to: 34 }].concat(halt(1.4))).kinds, ['hardLaunch', 'smooth']);
+        assert.deepStrictEqual(road([{ a: 1.3, to: 20 }].concat(halt(1.0))).kinds, ['smooth'], 'too slow for a start');
+    }],
     ['creeping in a queue is neither a start nor a stop', () => {
         const r = road(times(5, [{ a: 1.0, to: 12 }, { sec: 2 }, { a: -0.8, to: 0 }, { sec: 4 }]));
         assert.deepStrictEqual(r.kinds, []);

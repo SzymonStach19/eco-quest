@@ -75,6 +75,13 @@ module.exports = [
         assert.strictEqual(p1.pts, Math.round(st1.league.pts));
         assert.ok(p1.evShare > 0 && p1.evShare < 1);
     }],
+    ['league: short electric trips add up: a point a km of the month, whatever the trips', () => {
+        const s = { id: 'p1' };
+        for (let i = 0; i < 10; i++) L.applyTrip(s, { km: 0.4, evKm: 0.4 }, cfg, P, T0);
+        assert.deepStrictEqual([s.league.evKm, s.league.pts], [4, 4]);
+        for (let i = 0; i < 10; i++) L.applyTrip(s, { km: 1.6, evKm: 1.6 }, cfg, P, T0);
+        assert.deepStrictEqual([s.league.evKm, s.league.pts], [20, 20]);
+    }],
     ['league: a new month starts at zero and keeps the last one', () => {
         const s = { id: 'p1' };
         L.applyTrip(s, { km: 10, evKm: 10 }, cfg, P, T0);

@@ -162,7 +162,7 @@ class Display {
         // mgu-render/1 for every app that draws no pixel images (Doom: "chrome": false)
         const native = this.screen.chrome !== false && process.env.MGU_RENDERD_PROTO !== 'upstream';
         const gpu = this.gpu = new RenderClient(this.spec.id, this.log, Object.assign({ native }, file ? { file } : {}));
-        gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); this._controllerCheck(gpu); });
+        gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); this._controllerNote(gpu); });
         gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this.tickHandlers.forEach((fn) => fn()); } });
         gpu.on('close', () => { if (this.gpu === gpu) { clearTimeout(this.frontTimer); this.blocked = false; this._lost(); } });
         gpu.on('stats', (s) => { this.gpuStats = s; });
@@ -185,7 +185,7 @@ class Display {
                 this._lost();                       // (shows the HMI's bar again)
             }, 1500);
         });
-        gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; if (this.onCcu && !this.own()) this.onCcu(v); else this._ccu(v); });
+        gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; this._controllerCame(gpu); if (this.onCcu && !this.own()) this.onCcu(v); else this._ccu(v); });
         gpu.on('touch', (phase, x, y) => { if (this.gpu === gpu) this._touch(phase, x, y); });
         // the HMI was touched outside the tabs: shown again unless that left the screen
         gpu.on('closed', () => setTimeout(() => { if (this.gpu === gpu) this._syncVisible(); }, 700));
@@ -195,33 +195,28 @@ class Display {
     }
 
     /**
-     * The renderer says at READY whether it can hand this app the iDrive controller. Seen on the car: right after a
-     * Store update the app's new process came up and READY said no for good (the knob stayed dead until the next
-     * start). mgu-render answers it at each READY: the HMI has the gate library and its controller socket is free
-     * (another renderer may hold it a moment). So a "no" is asked again: the connection is dropped and the client
-     * connects again (3 s later), every 10 s for a minute; then it stops (a car without the gate says no for good).
+     * The renderer says at READY whether the iDrive controller is free: only at that moment. Right after a Store update
+     * it is not (the Store is on screen and holds it with a renderer of its own), and an app that took that "no" for
+     * good had a dead knob until the next start (seen on the car). So the kit asks all the same (_grab), twice a second
+     * while it runs the screen: the renderer hands the controller to the app on screen as soon as it is free
+     * (mgu-render src/main.c, ctl_gate_update). In an HMI that runs without the gate the asking changes nothing.
      */
-    _controllerCheck(gpu) {
-        clearTimeout(this.ctlTimer); this.ctlTimer = null;
-        if (!gpu.native || !gpu.info || gpu.info.controller) { if (this.ctlTries) this.log.info('display: the renderer has the controller for us now'); this.ctlTries = 0; return; }
-        const n = this.ctlTries = (this.ctlTries || 0) + 1, wait = 10000;
-        if (n > 6) { if (n === 7) this.log.warn('display: still no controller from the renderer - not asking again until the app starts again'); return; }
-        if (n === 1) this.log.warn('display: the renderer has no controller for us - asking again every 10 s for a minute');
-        this.ctlTimer = setTimeout(() => {
-            this.ctlTimer = null;
-            if (this.gpu === gpu && gpu.sock && gpu.info && !gpu.info.controller) gpu.sock.destroy();
-        }, wait);
+    _controllerNote(gpu) {
+        if (gpu.native && gpu.info && !gpu.info.controller) this.log.info('display: the controller was not free when we connected (another renderer holds it, or the HMI runs without its gate) - asked for all the same');
+    }
+    /** An event from the controller came: it is ours (said once a connection, when READY had said it was not free). */
+    _controllerCame(gpu) {
+        if (gpu.info && !gpu.info.controller && !gpu.ctlCame) { gpu.ctlCame = true; this.log.info('display: the controller is ours now'); }
     }
     /** the iDrive controller to this app alone while on (GPU renderer + mgu-inputgate.so needed) */
     grab(on) {
         this.grabbing = !!on;
         this._grab();
     }
-    /** held: the app asked (grab), or the kit runs the screen (own) and the HMI has the controller gate */
+    /** held: the app asked (grab), or the kit runs the screen (own), whatever READY said of the controller (_controllerNote) */
     _grab() {
         if (!this.gpu) return;
-        const gate = !this.gpu.native || !this.gpu.info || this.gpu.info.controller;
-        this.gpu.grab(this.grabbing || (this.own() && gate && !process.env.MGU_NO_GRAB));
+        this.gpu.grab(this.grabbing || (this.own() && !process.env.MGU_NO_GRAB));
     }
 
     /** The kit runs the screen: mgu-render/1 with touch, full-screen layout. */

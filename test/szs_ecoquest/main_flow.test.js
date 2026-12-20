@@ -27,9 +27,9 @@ async function until(fn, ms, what) {
     throw new Error('timed out waiting for ' + what);
 }
 
-/** over: settings that differ from app.json's defaults; service: the fake service's options ({ badge: true }: it offers the place of BMW's turn arrow). */
+/** over: settings that differ from app.json's defaults; service: the fake service's options ({ badge: true }: it offers the place of BMW's turn arrow); dir: an earlier start's data. */
 let starts = 0;
-async function start(over, service) {
+async function start(over, service, dir) {
     const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '-' + (++starts) + '.sock'); // its own: an earlier test's app must not reach this one's fake
     const frames = [], tabs = {}, watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
     const fake = createFake(sock, (m) => msgs.push(m), null, Object.assign({ lingerMs: 100 }, service));
@@ -37,7 +37,7 @@ async function start(over, service) {
     Object.assign(values, over);
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
     const log = { info: (m) => lines.push(m), warn: (m) => lines.push('WARN ' + m), error: (m) => lines.push('ERR ' + m) };
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
+    const dataDir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
     const drawn = [];
     const ctx = {
         settings, log, dataDir, spec: SPEC, onTab: (fn) => { tabs.fn = fn; },
@@ -74,7 +74,8 @@ async function start(over, service) {
     const timer = setInterval(() => {
         if (car.kmh === null) return;
         feed(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 0 });
-        feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: car.recup || car.coast ? 0 : 20, displayActualValuePowerRelativeRecuperation: car.recup });
+        if (!car.quiet) feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: car.recup || car.coast ? 0 : 20, displayActualValuePowerRelativeRecuperation: car.recup });
+        if (car.nm !== undefined) feed(I.FES, 'statusActualValueTorque2', { actualValueTorqueCrankshaft: Math.round((car.nm + 1023.5) / 0.5) });
         feed(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round(((car.recup ? -0.1 : 0) * 9.80665 + 65) / 0.002) });
         feed(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(car.kmh / 0.015625) });
     }, 50);
@@ -172,6 +173,62 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /cluster: coast/.test(l)), 'no coasting in SPORT+');
             r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 18 });
             await until(() => r.lines.some((l) => /cluster: coast/.test(l)), cfgCoastWait() + 2000, 'coasting in HYBRID ECO PRO');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { await r.stop(); }
+    }],
+    ['main: the needle sent only when it changes: steady light gas never turns into coasting, a needle at rest does', async () => {
+        const LC = require('../../apps/szs_ecoquest/config'), was = [LC.needle.holdMs, LC.kombi.coastMinSec];
+        LC.needle.holdMs = 1200; LC.kombi.coastMinSec = 1;
+        const r = await start();
+        const needle = (d) => r.feed(I.EFF2, 'statusPowerRelativHybrid', { displayActualValuePowerRelativeDrivingElectric: d, displayActualValuePowerRelativeRecuperation: 0 });
+        const coasted = () => r.lines.some((l) => /cluster: coast/.test(l));
+        try {
+            r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 18 });
+            r.car.quiet = true; r.car.kmh = 60;
+            await wait(1300);
+            assert.ok(!coasted(), 'no needle yet');
+            needle(2);
+            await wait(2700);
+            assert.ok(!coasted(), '2 % once, then nothing new: still gas, and later not known');
+            needle(0);
+            await until(coasted, 2500, 'the needle at rest: coasting');
+            await wait(1200);
+            assert.strictEqual(visibleNow(r.msgs), true, 'for as long as it rests');
+            r.car.nm = 45;                              // a light foot the needle does not show
+            await until(() => visibleNow(r.msgs) === false, 3500, 'the torque ends it');
+            r.feed(I.FES, 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: 'SIGNAL_UNBEFUELLT' });
+            r.car.nm = 0; r.lines.length = 0;
+            await until(coasted, 2500, 'the mode stays while the car names none');
+            assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
+        } finally { LC.needle.holdMs = was[0]; LC.kombi.coastMinSec = was[1]; await r.stop(); }
+    }],
+    ['main: driving off before the profile is signed in: the trip is the driver\'s who signs in late; a change later waits for its end', async () => {
+        let r = await start();
+        const reg = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'players.json'), 'utf8'));
+        const open = () => JSON.parse(fs.readFileSync(path.join(r.dataDir, 'trip_open.json'), 'utf8')).driver;
+        const sign = (p, name) => { r.feed(I.SM, 'currentUserAccountReference', p); if (name) r.feed(I.ACC + '@' + p, 'firstName', { firstName: name }); };
+        try {
+            sign('profileA', 'Szymon'); sign('profileB', 'Ola');
+            await until(() => reg().active === 'p2', 2000, 'two players, Ola last');
+            await r.stop();
+            r = await start(null, null, r.dataDir);     // the next day: the car is moving before anybody is signed in
+            r.car.kmh = 50;
+            await until(() => r.lines.some((l) => /trip started for p2/.test(l)), 3000, 'a trip, for the last driver so far');
+            sign('profileA');
+            await until(() => r.lines.some((l) => /the trip under way is p1's, not p2's/.test(l)), 2000, 'handed over');
+            assert.deepStrictEqual([reg().active, open()], ['p1', 'p1']);
+            sign('profileB'); await wait(200);
+            assert.strictEqual(reg().active, 'p1', 'only once: from here on a change waits');
+            sign('profileA');
+            r.car.kmh = 0; await wait(150);
+            r.feed(I.VI, 'statusGearboxDrive', { statusActualStageDrive: 'P' }); r.car.kmh = null;
+            await until(() => r.lines.some((l) => /trip ended \(P\)/.test(l)), 3000, 'its end');
+            r.feed(I.VI, 'statusGearboxDrive', { statusActualStageDrive: 'D' });
+            r.car.kmh = 50;
+            await until(() => r.lines.filter((l) => /trip started for p1/.test(l)).length === 1, 3000, 'the next trip, its driver known');
+            sign('profileB');
+            await wait(300);
+            assert.strictEqual(reg().active, 'p1', 'a change during a trip waits');
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],

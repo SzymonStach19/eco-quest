@@ -52,8 +52,9 @@ function tripEnergy(trip, cfg, prices) {
 }
 
 function applyTrip(s, trip, cfg, prices, now) {
-    const lg = ensure(s, now), e = tripEnergy(trip, cfg, prices), pts = Math.round((trip.evKm || 0) * cfg.league.evKmPts);
+    const lg = ensure(s, now), e = tripEnergy(trip, cfg, prices), was = Math.round(lg.evKm);
     lg.km = round2(lg.km + (trip.km || 0)); lg.evKm = round2(lg.evKm + (trip.evKm || 0));
+    const pts = (Math.round(lg.evKm) - was) * cfg.league.evKmPts;      // whole km of the month: many short trips add up too
     lg.kwh = round2(lg.kwh + e.kwh); lg.fuelL = round2(lg.fuelL + e.fuelL); lg.pln = round2(lg.pln + e.pln);
     lg.pts += pts;
     return { pts, pln: e.pln, kwh: e.kwh, fuelL: e.fuelL };
