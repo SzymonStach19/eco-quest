@@ -38,7 +38,7 @@ punktów gry:
     zostają (sprawdzone na aucie). Bez Waze jest na całych zegarach, bez widgetów BMW.
   - **Tylko przy Waze, widgety zawsze**: bez Waze nie ma wskaźnika na zegarach, a widgety BMW są cały czas.
 - **Logo M na zegarach** ma od wersji 0.5.0 osobna aplikacja,
-  [M Logo Overlay](https://github.com/SzymonStach19/m-logo-overlay): widgety BMW zostają przy nim i z mapą BMW, i z Waze.
+  [M Logo](https://github.com/SzymonStach19/m-logo-overlay): widgety BMW zostają przy nim i z mapą BMW, i z Waze.
 
 Gracze: **każdy profil BMW to osobny gracz z nazwą profilu**, tworzony sam, gdy profil pierwszy raz się zaloguje
 (`profiles.js`); jeździ ten, kto jest zalogowany. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”.

@@ -200,7 +200,7 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
-    ['main: no logo of its own any more (that is M Logo Overlay): no setting for one, and what an older version saved draws nothing', async () => {
+    ['main: no logo of its own any more (that is M Logo): no setting for one, and what an older version saved draws nothing', async () => {
         const LC = require('../../apps/szs_ecoquest/config'), real = LC.map.backMs;
         assert.deepStrictEqual(SPEC.settings.filter((x) => /logo/i.test(x.key + (x.label || ''))), []);
         LC.map.backMs = 300;                        // the whole cluster would be free for a layer this soon
