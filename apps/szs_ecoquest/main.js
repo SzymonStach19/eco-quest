@@ -17,7 +17,6 @@ const Pg = require('./progress');
 const { createStore } = require('./store');
 const { createSession } = require('./session');
 const { createKombiOut, placesOf } = require('./kombi');
-const { lookOf } = require('./mlogo');
 const { createProfiles, guestOf, nameOf } = require('./profiles');
 const { ClusterRender } = require('./cluster_render_client');
 
@@ -164,15 +163,10 @@ mgu.run({
             kombi.setPlace(get('clusterPlace'));
             kombi.setOffset(get('kombiDy'));
             kombi.setHudOffset(get('hudDy'));
-            // the M logo at the top of the cluster (mlogo.js), its look from the settings (Ustawienia: "Logo M ..."): always
-            // up while on; the indicator goes where "Gdzie pokazywać wskaźnik" says (the HUD shows with the panel)
-            const logo = { get: () => lookOf(get, cfg) };
-            const putLogo = () => { const lk = logo.get(); if (!kombi.logo(lk) && lk.on) log.warn('logo: not on the cluster yet'); };
-            putLogo();
-            log.info('logo: ' + JSON.stringify(logo.get()));
+            // the indicator goes where "Gdzie pokazywać wskaźnik" says
             const placesNow = () => placesOf(get('kombiWhere'));
             // who draws on the middle of the cluster: asked only while something of ours may go there
-            const pollMap = guard('map poll', () => { if (logo.get().on || placesNow().panel) kombi.poll(); });
+            const pollMap = guard('map poll', () => { if (placesNow().panel) kombi.poll(); });
             pollMap();
             setInterval(pollMap, cfg.map.pollMs);
             let kombiWas = '';
@@ -180,7 +174,6 @@ mgu.run({
                 const now = Date.now();
                 const where = placesNow(), e = where.panel || where.hud ? ss.indicator(now) : null;
                 if (e) kombi.show(e, where); else kombi.hide();
-                if (logo.get().on && !kombi.logoShown()) kombi.logo(logo.get()); // not up yet (no service at the start): again, until it is
                 const k = e ? e.kind : '';
                 if (k !== kombiWas) { kombiWas = k; if (k) log.info('cluster: ' + k); }
             }), Math.round(1000 / cfg.kombi.hz));
@@ -256,8 +249,7 @@ mgu.run({
                 if (key === 'kombiWhere' && whereFor === store.active() && store.setWhere(whereFor, get('kombiWhere'))) log.info('indicator: ' + whereFor + ' chose ' + get('kombiWhere'));
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
-                if (key === 'clusterPlace') { kombi.setPlace(get('clusterPlace')); log.info('cluster: place ' + get('clusterPlace')); kombi.poll(); putLogo(); }
-                if (/^logo/.test(key)) { log.info('logo: ' + JSON.stringify(logo.get())); putLogo(); }
+                if (key === 'clusterPlace') { kombi.setPlace(get('clusterPlace')); log.info('cluster: place ' + get('clusterPlace')); kombi.poll(); }
                 if (key === 'reset' && get('reset') === 'yes') {
                     settings.set('reset', 'no');
                     if (ss.trip()) say({ text: 'Wyzerujesz po trasie' });

@@ -15,13 +15,9 @@
  *                                            `hud` (the head-up display, cfg.hud) target, both on one connection;
  *                                            draw(cv, cx, y, e, k) is pages.kombiToast (its dark shadow is see-through
  *                                            on the HUD, which shows no black)
- *   out.logo(look) / out.logo(null)          the M logo (mlogo.js) on the panel, its own image layer at the top of the
- *                                            cluster: a new size, shadow or brightness makes the layer again, a new
- *                                            place only moves it; null or look.on false hides it
- *
  *   out.setPlace('auto' | 'map')             where "the cluster" is. There are two places: the panel, over the whole cluster,
  *                                            always there, but the cluster then takes BMW's own widget off (seen on the
- *                                            car: 0.2 s after the logo came); and the map, the middle of the cluster, where
+ *                                            car: 0.2 s after a layer came there); and the map, the middle of the cluster, where
  *                                            the widget stays, only while another app (Waze) draws its map there, as a
  *                                            layer of ours alone would hold BMW's own map away. auto: on the map while that
  *                                            is so, else on the panel. map: on the map or nowhere.
@@ -82,8 +78,6 @@ function onMap(box, M) {
     return { x: Math.max(0, Math.min(M.w - box.w, box.x - M.x)), y: Math.max(0, Math.min(M.h - box.h, box.y - M.y)) };
 }
 
-const LG = require('./mlogo');
-
 function createKombiOut(o) {
     const K = o.cfg.kombi, HUD = o.cfg.hud, M = o.cfg.map;
     let mode = 'panel', place = 'panel', taken = false, takenAt = 0, freeSince = null;     // place: where our layers are made now
@@ -93,7 +87,6 @@ function createKombiOut(o) {
         hud: { g: HUD, ref: 0, cv: null, shown: false, key: null, dy: 0 },
     };
     let cr = null;
-    const logo = { ref: 0, shown: false, key: null, box: null };
     const warn = (m) => { try { o.log.warn(m); } catch (e) { /* no log */ } };
     function conn() {
         if (cr) return true;
@@ -115,20 +108,14 @@ function createKombiOut(o) {
         if (v) move('map');
         if (place !== 'map') return;
         try { o.log.info('cluster: ' + (v ? 'another app draws on the map, ours goes over it' : 'nobody else on the map, ours goes')); } catch (e) { /* no log */ }
-        if (!v) { off('panel'); hideLogo(); }
+        if (!v) off('panel');
     }
     /** The layers are made again on the other target when they are next wanted. */
     function move(p) {
         if (place === p) return;
         place = p;
         if (cr && L.panel.ref) cr.drop(L.panel.ref);
-        if (cr && logo.ref) cr.drop(logo.ref);
         Object.assign(L.panel, { ref: 0, cv: null, shown: false, key: null });
-        Object.assign(logo, { ref: 0, shown: false, key: null, box: null });
-    }
-    function hideLogo() {
-        if (cr && logo.ref && logo.shown) cr.set(logo.ref, { visible: false });
-        logo.shown = false;
     }
     /** Where the cluster's indicator goes: on the panel as set, or the same place on the map. */
     function kombiAt() {
@@ -178,7 +165,7 @@ function createKombiOut(o) {
             if (cr && L.hud.ref) cr.set(L.hud.ref, { y: HUD.y + L.hud.dy });
         },
         setPlace(p) {
-            // nothing yet until the service said who is on the map, so the logo does not come on the panel and leave again
+            // nothing yet until the service said who is on the map, so the indicator does not come on the panel and leave again
             if (p === 'map' || mode === 'panel') move('map');
             mode = p === 'map' ? 'map' : 'auto';
         },
@@ -197,34 +184,11 @@ function createKombiOut(o) {
             return ok;
         },
         hide() { Object.keys(L).forEach(off); return true; },
-        logo(look) {
-            if (!look || !look.on || !open()) { hideLogo(); return true; }
-            if (!conn()) return false;
-            const key = look.size + '|' + look.shadow + '|' + look.bright, map = place === 'map', LC = o.cfg.logo;
-            const box = map ? onMap(LG.boxOf(look, o.cfg), M) : LG.boxOf(look, o.cfg);
-            try {
-                if (logo.ref && key !== logo.key) { cr.drop(logo.ref); logo.ref = 0; logo.shown = false; }
-                if (!logo.ref) {
-                    const img = LG.render(look);
-                    logo.ref = cr.image({ target: map ? 'map' : 'panel', klass: LC.klass, z: map ? M.logoZ : LC.z, x: box.x, y: box.y, w: img.w, h: img.h, visible: false, exclusive: false, contend: false });
-                    if (!logo.ref) { warn('kombi: the logo layer refused'); return false; }
-                    cr.pixels(logo.ref, null, img.px);
-                    logo.key = key; logo.box = box;
-                } else if (box.x !== logo.box.x || box.y !== logo.box.y) {
-                    cr.set(logo.ref, { x: box.x, y: box.y });
-                    logo.box = box;
-                }
-                if (!logo.shown) { cr.set(logo.ref, { visible: true }); logo.shown = true; }
-                return true;
-            } catch (e) { warn('kombi: logo: ' + e); return false; }
-        },
-        logoShown: () => logo.shown,
         shown: (t) => (t ? L[t].shown : L.panel.shown || L.hud.shown),
         close() {
             try { if (cr) cr.close(); } catch (e) { /* closing */ }
             cr = null; taken = false;
             Object.keys(L).forEach((t) => Object.assign(L[t], { ref: 0, cv: null, shown: false, key: null }));
-            Object.assign(logo, { ref: 0, shown: false, key: null, box: null });
         },
     };
 }

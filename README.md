@@ -7,7 +7,8 @@ Zasady gry: [ZASADY.md](ZASADY.md).
 
 ![Start](docs/1-start.png)
 
-U góry zegarów aplikacja pokazuje logo M, a na HUD (domyślnie) albo na dole zegarów mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez punktów gry:
+Na HUD (domyślnie) albo na dole zegarów aplikacja pokazuje mały wskaźnik żeglowania, odzysku energii i km na prądzie, bez
+punktów gry:
 
 ![Zegary](docs/kombi-indicators.png)
 
@@ -26,30 +27,23 @@ U góry zegarów aplikacja pokazuje logo M, a na HUD (domyślnie) albo na dole z
   bateria była ładowana, widać po naładowaniu na starcie następnej trasy) i koszt 100 km. Zasady w [ZASADY.md](ZASADY.md).
 - **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
-  HUD i zegary, Nigdzie. Co się wtedy dzieje z widgetami BMW,
-  jest niżej. Bez logo i bez wskaźnika nic nie jest rysowane.
+  HUD i zegary, Nigdzie. Co się wtedy dzieje z widgetami BMW, jest niżej. Gdy wskaźnika nie widać, nic nie jest rysowane.
   **To ustawienie jest osobne dla każdego profilu BMW**: zmiana zapisuje się dla kierowcy, który teraz jedzie
   (`players.json`, pole `where`), a gdy wsiada inny kierowca, ustawienie przełącza się na jego wybór. Kierowca, który
   jeszcze nic nie wybrał, zostaje przy tym, co ustawienie pokazuje w tej chwili.
-- **Logo i wskaźnik a widgety BMW** (ustawienie **Logo i wskaźnik na zegarach**). Gdy coś jest rysowane na całych
-  zegarach (cel `panel`), BMW chowa swój widget, np. multimedia. Na środku zegarów (cel `map`) widget powinien zostać, ale
-  sama nasza warstwa zasłoniłaby tam mapę BMW. Dlatego:
-  - **Zawsze, widgety BMW przy Waze** (domyślnie): gdy na środku jest mapa Waze, logo i wskaźnik są na niej, a widgety BMW
-    zostają. Bez Waze są na całych zegarach, bez widgetów BMW.
-  - **Tylko przy Waze, widgety zawsze**: bez Waze nie ma logo ani wskaźnika na zegarach, a widgety BMW są cały czas.
-
-  Że widget zostaje przy Waze, trzeba jeszcze sprawdzić na aucie.
-- **Logo M na zegarach** (`mlogo.js`): aplikacja sama rysuje logo M u góry zegarów, osobną warstwą (`panel`, z 93),
-  gdy jest włączone (domyślnie tak); gdzie i kiedy, patrz wyżej. Ustawia się je w **Ustawieniach** (bez osobnej karty): Logo M na zegarach
-  (wł./wył.), wysokość (domyślnie 550 px od dołu, co 20 px), lewo/prawo, rozmiar, cień (brak/lekki/mocny) i jasność. Listy są krótkie (do 14
-  pozycji), bo długa lista w menu BMW psuje pokrętło iDrive. Zegary i HUD mają w cluster-render osobne sceny (`panel`
-  0x010004f8, `hud` 0x01000400; sprawdzone na aucie), więc logo na zegarach i wskaźnik na HUD są widoczne naraz.
-  Osobną aplikację M Logo Overlay wtedy wyłącz albo odinstaluj, żeby dwa loga nie nakładały się na siebie.
+- **Wskaźnik na zegarach a widgety BMW** (ustawienie **Wskaźnik na zegarach**). Gdy coś jest rysowane na całych
+  zegarach (cel `panel`), BMW chowa swój widget, np. multimedia. Na środku zegarów (cel `map`) widget zostaje, ale sama
+  nasza warstwa zasłoniłaby tam mapę BMW. Dlatego:
+  - **Zawsze, widgety BMW przy Waze** (domyślnie): gdy na środku jest mapa Waze, wskaźnik jest na niej, a widgety BMW
+    zostają (sprawdzone na aucie). Bez Waze jest na całych zegarach, bez widgetów BMW.
+  - **Tylko przy Waze, widgety zawsze**: bez Waze nie ma wskaźnika na zegarach, a widgety BMW są cały czas.
+- **Logo M na zegarach** ma od wersji 0.5.0 osobna aplikacja,
+  [M Logo Overlay](https://github.com/SzymonStach19/m-logo-overlay): widgety BMW zostają przy nim i z mapą BMW, i z Waze.
 
 Gracze: **każdy profil BMW to osobny gracz z nazwą profilu**, tworzony sam, gdy profil pierwszy raz się zaloguje
 (`profiles.js`); jeździ ten, kto jest zalogowany. Wszyscy goście (profil Gość) dzielą jednego gracza „Gość”.
 
-Ustawienia: gdzie pokazywać wskaźnik (osobno dla każdego profilu), logo M (włączenie, wysokość, lewo/prawo, rozmiar, cień, jasność), pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
+Ustawienia: gdzie pokazywać wskaźnik (osobno dla każdego profilu), pozycja na zegarach i na HUD, ceny paliwa i prądu, spalanie bez
 prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierowcy, który jedzie (stary plik zostaje jako
 `player_<id>.json.reset-<czas>`). Wszystkie liczby gry są w `apps/szs_ecoquest/config.js`.
 
@@ -97,5 +91,4 @@ Podglądy ekranów są w `docs/`. Ikonę rysuje `node tools/make_icon.js apps/sz
 ## Licencje
 
 Kod aplikacji i kit: MIT (`LICENSE`, `kit/LICENSE`). `cluster_render_client.js`: MPL-2.0 (Robert Nisipeanu), patrz
-`apps/szs_ecoquest/NOTICE`. Czcionka Manrope: SIL OFL 1.1. Logo M (`mlogo_px.js`) pochodzi z M Logo Overlay; to znak towarowy BMW AG, użyty tylko do własnego
-auta.
+`apps/szs_ecoquest/NOTICE`. Czcionka Manrope: SIL OFL 1.1.

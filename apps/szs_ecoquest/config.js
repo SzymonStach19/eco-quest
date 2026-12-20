@@ -63,7 +63,7 @@ module.exports = Object.freeze({
         sleepGapMs: 600000,     // no car sample this long: the car slept, the charge / tank known before are dropped
     },
     // the cluster's indicator (kombi.js): one image layer on cluster-render's `panel` target (1920 x 720), at the bottom
-    // of the cluster, centred (the M logo sits at the top, mlogo.js) [U]: the setting "Pozycja na zegarach" moves it up or
+    // of the cluster, centred [U]: the setting "Pozycja na zegarach" moves it up or
     // down on the car
     kombi: {
         appName: 'szs_ecoquest', klass: 'content', z: 92,
@@ -76,21 +76,10 @@ module.exports = Object.freeze({
         staleMs: 2000,          // no sample for this long: nothing shown
         hz: 5,                  // redraws a second at most
     },
-    // the M logo on the cluster (mlogo.js; Ustawienia: the "Logo M" rows): one image layer on the panel, at the top of the
-    // cluster by default (its centre lift px up from the bottom, shift px right of the middle). The panel and the HUD
-    // have their own scenes (seen on the car: panel 0x10004f8), so the indicator on the HUD shows with it
-    logo: {
-        panel: { w: 1920, h: 720 }, klass: 'content', z: 93,
-        on: true, shadow: 'light',
-        lift: { min: 20, max: 700, def: 550 },
-        shift: { min: -800, max: 800, def: 0 },
-        size: { min: 16, max: 124, def: 40 },
-        bright: { min: 20, max: 100, def: 100 },
-    },
     // the middle of the cluster (cluster-render's `map` target): where it lies on the 1920 x 720 panel, and what of ours goes
     // on it: over Waze's map (content, z 0), under what others put on top of that. A status older than staleMs is none;
     // nobody on the map for backMs: the cluster's place is the panel again (setting "auto")
-    map: { x: 416, y: 120, w: 1088, h: 480, logoZ: 6, kombiZ: 5, staleMs: 4000, pollMs: 1000, backMs: 4000 },
+    map: { x: 416, y: 120, w: 1088, h: 480, kombiZ: 5, staleMs: 4000, pollMs: 1000, backMs: 4000 },
     // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where
     // it sits on the X5's HUD, to be checked on the car
     hud: { klass: 'content', z: 92, x: 160, y: 300, w: 480, h: 96, baseline: 58, scale: 1.0 },

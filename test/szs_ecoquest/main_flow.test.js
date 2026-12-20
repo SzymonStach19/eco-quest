@@ -27,14 +27,14 @@ async function until(fn, ms, what) {
     throw new Error('timed out waiting for ' + what);
 }
 
-/** over: settings that differ from app.json's defaults (the default: the M logo off, so a test sees only the indicator). */
+/** over: settings that differ from app.json's defaults. */
 let starts = 0;
 async function start(over) {
     const sock = path.join(os.tmpdir(), 'eq-main-' + process.pid + '-' + (++starts) + '.sock'); // its own: an earlier test's app must not reach this one's fake
     const frames = [], tabs = {}, watched = [], msgs = [], lines = [], subs = {}, clicks = {}, values = {}, listeners = [];
     const fake = createFake(sock, (m) => msgs.push(m), null, { lingerMs: 100 });
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
-    Object.assign(values, over || { logoOn: false });
+    Object.assign(values, over);
     const settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; listeners.forEach((fn) => fn(k, v)); }, onChange: (fn) => listeners.push(fn) };
     const log = { info: (m) => lines.push(m), warn: (m) => lines.push('WARN ' + m), error: (m) => lines.push('ERR ' + m) };
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eq-main-data-'));
@@ -200,45 +200,26 @@ module.exports = [
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
         } finally { await r.stop(); }
     }],
-    ['main: the M logo (on by default) is its own layer at the top of the cluster, set in Ustawienia (no page of its own); the indicator still goes on the HUD with it (the panel and the HUD have their own scenes)', async () => {
-        const r = await start({});
+    ['main: no logo of its own any more (that is M Logo Overlay): no setting for one, and what an older version saved draws nothing', async () => {
+        const LC = require('../../apps/szs_ecoquest/config'), real = LC.map.backMs;
+        assert.deepStrictEqual(SPEC.settings.filter((x) => /logo/i.test(x.key + (x.label || ''))), []);
+        LC.map.backMs = 300;                        // the whole cluster would be free for a layer this soon
+        const r = await start({ logoOn: true, logoLift: 550, logoSize: 48 });
         try {
-            const LC = require('../../apps/szs_ecoquest/config'), P = require('../../apps/szs_ecoquest/pages');
-            assert.ok(P.TABS.indexOf('Logo M') < 0, 'no Logo M tab');
-            ['logoOn', 'logoLift', 'logoShift', 'logoSize', 'logoShadow', 'logoBright'].forEach((k) => {
-                const it = SPEC.settings.filter((x) => x.key === k)[0];
-                assert.ok(it, k + ' in the settings');
-                assert.ok((it.steps || it.options || []).length <= 20, k + ': a short list (a long one breaks the knob)');
-            });
-            await until(() => r.msgs.some((m) => m.op === 'layer' && m.kind === 'image' && m.target === 'panel' && m.z === LC.logo.z), LC.map.backMs + 4000, 'the logo layer');
-            const lg = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z)[0];
-            assert.ok(lg.y + lg.h / 2 < 260, 'at the top of the cluster: y ' + lg.y);
-            assert.ok(Math.abs(lg.x + lg.w / 2 - 960) <= 1, 'in the middle');
-            await until(() => visibleOf(r.msgs, lg.ref) === true, 2000, 'the logo shown');
-            assert.ok(r.msgs.some((m) => m.op === 'frame' && m.ref === lg.ref), 'its pixels went');
-            // driving: the indicator where the setting says (HUD by default), the logo staying up
             r.car.kmh = 50;
             await until(() => r.lines.some((l) => /trip started/.test(l)), 3000, 'a trip');
             r.car.recup = 45;
             await until(() => r.msgs.some((m) => m.op === 'layer' && m.target === 'hud'), 3000, 'the indicator on the HUD');
-            assert.strictEqual(visibleOf(r.msgs, lg.ref), true, 'the logo still up');
-            r.car.recup = 0; r.car.kmh = 0;
-            // Ustawienia: 20 px up moves it; a bigger size makes a new layer; off hides it
-            r.settings.set('logoLift', LC.logo.lift.def + 20);
-            await until(() => r.msgs.some((m) => m.op === 'set' && m.ref === lg.ref && m.y === lg.y - 20), 2000, 'the layer moved 20 px up');
-            r.settings.set('logoSize', 48);
-            await until(() => r.msgs.some((m) => m.op === 'drop' && m.ref === lg.ref), 2000, 'the old size dropped');
-            await until(() => r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z).length === 2, 2000, 'a bigger logo layer');
-            r.settings.set('logoOn', false);
-            const lg2 = r.msgs.filter((m) => m.op === 'layer' && m.z === LC.logo.z)[1];
-            await until(() => visibleOf(r.msgs, lg2.ref) === false, 2000, 'the logo hidden');
+            await wait(LC.map.pollMs + LC.map.backMs + 300);
+            assert.deepStrictEqual(r.msgs.filter((m) => m.op === 'layer' && m.target !== 'hud'), [], 'nothing on the cluster');
+            r.settings.set('logoOn', false);        // a setting it does not know: nothing happens
             assert.ok(!r.lines.some((l) => /^ERR/.test(l)), r.lines.filter((l) => /^ERR/.test(l)).join('\n'));
-        } finally { await r.stop(); }
+        } finally { LC.map.backMs = real; await r.stop(); }
     }],
-    ['main: "only with Waze": the logo and the indicator go on the map, over Waze\'s, and never on the panel: BMW\'s own widget stays', async () => {
+    ['main: "only with Waze": the indicator goes on the map, over Waze\'s, and never on the panel: BMW\'s own widget stays', async () => {
         const r = await start({ kombiWhere: 'panel', clusterPlace: 'map' }), LC = require('../../apps/szs_ecoquest/config');
         const { ClusterRender } = require('../../apps/szs_ecoquest/cluster_render_client');
-        const logoOf = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.logoZ);
+        const onMapOf = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.kombiZ);
         const mapWanted = () => r.fake.state('map').state;
         let waze = null;
         const wazeOn = () => {
@@ -257,26 +238,23 @@ module.exports = [
             await wait(LC.map.backMs + 1500);
             assert.strictEqual(layerOps(r.msgs).length, 0, 'no layer of ours: ' + JSON.stringify(layerOps(r.msgs)));
             assert.strictEqual(mapWanted(), 'idle');
-            // Waze comes: the logo and the indicator over it
+            // Waze comes: the indicator over it
             waze = wazeOn();
-            await until(() => logoOf().length === 1 && visibleOf(r.msgs, logoOf()[0].ref) === true, 4000, 'the logo over Waze');
-            const lg = logoOf()[0];
-            assert.ok(Math.abs(lg.x + lg.w / 2 - 544) <= 1 && lg.y >= 0 && lg.y + lg.h / 2 < 140, 'in the middle, at the top of the map: ' + lg.x + ', ' + lg.y);
-            await until(() => r.msgs.some((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.kombiZ), 3000, 'the indicator');
-            const ind = r.msgs.filter((m) => m.op === 'layer' && m.target === 'map' && m.z === LC.map.kombiZ)[0];
+            await until(() => onMapOf().length === 1 && visibleOf(r.msgs, onMapOf()[0].ref) === true, 4000, 'the indicator over Waze');
+            const ind = onMapOf()[0];
             assert.ok(ind.x >= 0 && ind.x + ind.w <= 1088 && ind.y >= 0 && ind.y + ind.h <= 480, 'inside the map: ' + JSON.stringify(ind));
             assert.ok(!r.msgs.some((m) => m.op === 'layer' && m.target === 'panel'), 'nothing on the panel');
             // Waze goes: ours goes too and BMW's map may come back
             waze.close(); waze = null;
-            await until(() => visibleOf(r.msgs, lg.ref) === false && visibleOf(r.msgs, ind.ref) === false, 4000, 'both gone with Waze');
+            await until(() => visibleOf(r.msgs, ind.ref) === false, 4000, 'gone with Waze');
             await until(() => mapWanted() === 'idle', 2000, 'the map given back');
             // "always": without Waze on the panel, as before; with Waze on its map, and back
             r.settings.set('clusterPlace', 'auto');
-            const onPanel = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'panel' && m.z === LC.logo.z);
-            await until(() => onPanel().length === 1 && visibleOf(r.msgs, onPanel()[0].ref) === true, LC.map.backMs + 4000, 'the logo on the panel');
-            const n = logoOf().length;
+            const onPanel = () => r.msgs.filter((m) => m.op === 'layer' && m.target === 'panel' && m.z === LC.kombi.z);
+            await until(() => onPanel().length === 1 && visibleOf(r.msgs, onPanel()[0].ref) === true, LC.map.backMs + 4000, 'the indicator on the panel');
+            const n = onMapOf().length;
             waze = wazeOn();
-            await until(() => logoOf().length === n + 1 && visibleOf(r.msgs, logoOf()[n].ref) === true, 4000, 'with Waze: on its map');
+            await until(() => onMapOf().length === n + 1 && visibleOf(r.msgs, onMapOf()[n].ref) === true, 4000, 'with Waze: on its map');
             assert.ok(r.msgs.some((m) => m.op === 'drop' && m.ref === onPanel()[0].ref), 'off the panel: BMW\'s widget may come back');
             await until(() => r.fake.state('panel').state === 'idle', 3000, 'the panel given back');
             waze.close(); waze = null;
