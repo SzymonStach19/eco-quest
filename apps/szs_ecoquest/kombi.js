@@ -15,14 +15,14 @@
  *                                            `hud` (the head-up display, cfg.hud) target, both on one connection;
  *                                            draw(cv, cx, y, e, k) is pages.kombiToast (its dark shadow is see-through
  *                                            on the HUD, which shows no black)
- *   out.setPlace('auto' | 'map')             where "the cluster" is. There are two places: the panel, over the whole cluster,
- *                                            always there, but the cluster then takes BMW's own widget off (seen on the
- *                                            car: 0.2 s after a layer came there); and the map, the middle of the cluster, where
- *                                            the widget stays, only while another app (Waze) draws its map there, as a
- *                                            layer of ours alone would hold BMW's own map away. auto: on the map while that
- *                                            is so, else on the panel. map: on the map or nowhere.
- *                                            Never called: the panel
- *   out.poll()                               asks the service who draws on the map (main.js, every cfg.map.pollMs)
+ *   out.poll()                               keeps "the cluster" at the first of three places that can be had (main.js, every
+ *                                            cfg.map.pollMs while the indicator may go on the cluster; nothing before its first answer):
+ *      badge   the place of BMW's turn arrow, where the service offers it (its target `badge`, there with the app M Logo):
+ *              BMW's own widget stays on the cluster. During a route BMW's arrow goes first, unless M Logo has its place
+ *      map     the middle of the cluster, only while another app (Waze) draws its map there, as a layer of ours alone
+ *              would hold BMW's own map away: the widget stays too
+ *      panel   the whole cluster: always there, but the cluster takes BMW's widget off while the indicator shows (seen on
+ *              the car: 0.2 s after a layer came there)
  *
  * The rules (cfg.kombi): coasting shows once it lasted coastMinSec, counting the seconds; recuperation shows while the
  * needle is at regenMinPct or more, its % and the segments following the needle; each lasts holdMs more once it ends (with its final value). Coasting
@@ -73,6 +73,8 @@ function mapTaken(text, self) {
         return !!m && m[1] !== self && (m[2] === 'shown' || m[2] === 'suspended');
     });
 }
+/** Whether the service offers the place of BMW's turn arrow, from the targets it names ("map:1088x480,..."). */
+const hasBadge = (targets) => String(targets || '').split(',').some((t) => t.split(':')[0] === 'badge');
 /** A box of the panel as one of the map target's, kept inside it. */
 function onMap(box, M) {
     return { x: Math.max(0, Math.min(M.w - box.w, box.x - M.x)), y: Math.max(0, Math.min(M.h - box.h, box.y - M.y)) };
@@ -80,7 +82,8 @@ function onMap(box, M) {
 
 function createKombiOut(o) {
     const K = o.cfg.kombi, HUD = o.cfg.hud, M = o.cfg.map;
-    let mode = 'panel', place = 'panel', taken = false, takenAt = 0, freeSince = null;     // place: where our layers are made now
+    // place: where the cluster's layer is made now; on the map it shows only over another app's, so nothing shows at first
+    let place = 'map', taken = false, takenAt = 0, freeSince = null;
     // one image layer per target, on one connection: panel (the cluster, over the gauges) and hud (the head-up display)
     const L = {
         panel: { g: K, ref: 0, cv: null, shown: false, key: null, dy: 0 },
@@ -94,6 +97,10 @@ function createKombiOut(o) {
             cr = new o.ClusterRender(K.appName, o.socketPath);
             cr.on('refused', o.guard('kombi refused', (op, r, reason) => warn('kombi: cluster-render refused ' + op + ': ' + reason)));
             cr.on('layer', o.guard('kombi layer', (r, state, reason) => { if (state === 'error' || state === 'stalled') warn('kombi: layer ' + state + ' ' + (reason || '')); }));
+            cr.on('ready', o.guard('kombi ready', () => {
+                if (hasBadge(cr && cr.targets)) move('badge');
+                else if (place === 'badge') { taken = false; freeSince = null; move('map'); }     // another service since
+            }));
             cr.on('status', o.guard('kombi status', (text) => { takenAt = Date.now(); setTaken(mapTaken(text, K.appName)); }));
             cr.connect();
             return true;
@@ -102,7 +109,7 @@ function createKombiOut(o) {
     /** Is the cluster free for a layer of ours: always on the panel, on the map only over another app's. */
     const open = () => place !== 'map' || (taken && Date.now() - takenAt <= M.staleMs);
     function setTaken(v) {
-        if (v === taken) return;
+        if (v === taken || place === 'badge') return;
         taken = v;
         freeSince = v ? null : Date.now();
         if (v) move('map');
@@ -114,10 +121,11 @@ function createKombiOut(o) {
     function move(p) {
         if (place === p) return;
         place = p;
+        try { o.log.info('cluster: the indicator\'s place is now ' + p); } catch (e) { /* no log */ }
         if (cr && L.panel.ref) cr.drop(L.panel.ref);
         Object.assign(L.panel, { ref: 0, cv: null, shown: false, key: null });
     }
-    /** Where the cluster's indicator goes: on the panel as set, or the same place on the map. */
+    /** Where the cluster's indicator goes: on the whole cluster as set (the badge's picture is that too), or the same place on the map. */
     function kombiAt() {
         const b = { x: K.x, y: K.y + L.panel.dy, w: K.w, h: K.h };
         return place === 'map' ? onMap(b, M) : b;
@@ -127,8 +135,8 @@ function createKombiOut(o) {
         if (l.ref) return l;
         if (!conn()) return null;
         try {
-            const g = l.g, map = t === 'panel' && place === 'map', at = t === 'panel' ? kombiAt() : { x: g.x, y: g.y + l.dy };
-            l.ref = cr.image({ target: map ? 'map' : t, klass: g.klass, z: map ? M.kombiZ : g.z, x: at.x, y: at.y, w: g.w, h: g.h, visible: false, exclusive: false, contend: false });
+            const g = l.g, on = t === 'panel' ? place : t, at = t === 'panel' ? kombiAt() : { x: g.x, y: g.y + l.dy };
+            l.ref = cr.image({ target: on, klass: g.klass, z: on === 'map' ? M.kombiZ : g.z, x: at.x, y: at.y, w: g.w, h: g.h, visible: false, exclusive: false, contend: false });
             if (!l.ref) { warn('kombi: ' + t + ' layer refused'); return null; }
             l.cv = new o.Canvas(g.w, g.h);
             return l;
@@ -164,17 +172,13 @@ function createKombiOut(o) {
             L.hud.dy = isNum(px) ? px : 0;
             if (cr && L.hud.ref) cr.set(L.hud.ref, { y: HUD.y + L.hud.dy });
         },
-        setPlace(p) {
-            // nothing yet until the service said who is on the map, so the indicator does not come on the panel and leave again
-            if (p === 'map' || mode === 'panel') move('map');
-            mode = p === 'map' ? 'map' : 'auto';
-        },
         poll() {
+            if (!conn() || place === 'badge') return;                          // a place of its own: nothing to ask
             const now = Date.now();
             if (taken && now - takenAt > M.staleMs) setTaken(false);           // the service went quiet: not known any more
             if (freeSince === null || now < freeSince) freeSince = taken ? null : now;
-            if (mode === 'auto' && !taken && now - freeSince >= M.backMs) move('panel');
-            if (conn()) cr.status();
+            if (!taken && now - freeSince >= M.backMs) move('panel');
+            cr.status();
         },
         /** e on the places (placesOf); null hides it everywhere */
         show(e, places) {
@@ -187,10 +191,10 @@ function createKombiOut(o) {
         shown: (t) => (t ? L[t].shown : L.panel.shown || L.hud.shown),
         close() {
             try { if (cr) cr.close(); } catch (e) { /* closing */ }
-            cr = null; taken = false;
+            cr = null; place = 'map'; taken = false; freeSince = null;
             Object.keys(L).forEach((t) => Object.assign(L[t], { ref: 0, cv: null, shown: false, key: null }));
         },
     };
 }
 
-module.exports = { createIndicator, createKombiOut, keyOf, placesOf, mapTaken, onMap };
+module.exports = { createIndicator, createKombiOut, keyOf, placesOf, mapTaken, hasBadge, onMap };

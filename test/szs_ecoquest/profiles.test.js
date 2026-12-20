@@ -64,8 +64,10 @@ module.exports.push(
         const { createKombiOut, placesOf } = require('../../apps/szs_ecoquest/kombi');
         const made = [], sets = [];
         let conns = 0, n = 0;
-        function FakeCR() { conns++; }
-        FakeCR.prototype.on = () => {};
+        const on = {};
+        function FakeCR() { conns++; this.targets = 'map:1088x480,panel:1920x720,hud:800x480,badge:1920x720'; }
+        FakeCR.prototype.on = (ev, fn) => { on[ev] = fn; };
+        FakeCR.prototype.status = () => {};
         FakeCR.prototype.connect = () => {};
         FakeCR.prototype.close = () => {};
         FakeCR.prototype.image = (o) => { made.push(o); return ++n; };
@@ -80,7 +82,10 @@ module.exports.push(
         assert.deepStrictEqual(made.map((m) => m.target), ['hud']);
         assert.ok(!made[0].exclusive && !made[0].contend);
         out.show(e, placesOf('both'));
-        assert.deepStrictEqual(made.map((m) => m.target), ['hud', 'panel']);
+        assert.deepStrictEqual(made.map((m) => m.target), ['hud'], 'nothing on the cluster before the service said which places it has');
+        out.poll(); on.ready();
+        out.show(e, placesOf('both'));
+        assert.deepStrictEqual(made.map((m) => m.target), ['hud', 'badge']);
         assert.ok(out.shown('panel') && out.shown('hud'));
         out.show(e, placesOf('panel'));
         assert.ok(out.shown('panel') && !out.shown('hud'), 'the HUD hidden');

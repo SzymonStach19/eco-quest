@@ -160,13 +160,12 @@ mgu.run({
 
             /* ---------- the cluster ---------- */
             const kombi = createKombiOut({ ClusterRender, Canvas, draw: P.kombiToast, socketPath: process.env.ECOQUEST_CR_SOCKET || undefined, cfg, log, guard });
-            kombi.setPlace(get('clusterPlace'));
             kombi.setOffset(get('kombiDy'));
             kombi.setHudOffset(get('hudDy'));
             // the indicator goes where "Gdzie pokazywać wskaźnik" says
             const placesNow = () => placesOf(get('kombiWhere'));
-            // who draws on the middle of the cluster: asked only while something of ours may go there
-            const pollMap = guard('map poll', () => { if (placesNow().panel) kombi.poll(); });
+            // its place on the cluster, kept up to date only while it may go there
+            const pollMap = guard('cluster poll', () => { if (placesNow().panel) kombi.poll(); });
             pollMap();
             setInterval(pollMap, cfg.map.pollMs);
             let kombiWas = '';
@@ -249,7 +248,6 @@ mgu.run({
                 if (key === 'kombiWhere' && whereFor === store.active() && store.setWhere(whereFor, get('kombiWhere'))) log.info('indicator: ' + whereFor + ' chose ' + get('kombiWhere'));
                 if (key === 'kombiDy') kombi.setOffset(get('kombiDy'));
                 if (key === 'hudDy') kombi.setHudOffset(get('hudDy'));
-                if (key === 'clusterPlace') { kombi.setPlace(get('clusterPlace')); log.info('cluster: place ' + get('clusterPlace')); kombi.poll(); }
                 if (key === 'reset' && get('reset') === 'yes') {
                     settings.set('reset', 'no');
                     if (ss.trip()) say({ text: 'Wyzerujesz po trasie' });

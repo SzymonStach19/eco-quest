@@ -25,18 +25,18 @@ punktów gry:
   tabela sortuje się osobno), w osiągnięciach **Strona … dalej**.
 - **Liga hybrydy** (`league.js`): miesięczna rywalizacja rodziny o km na prądzie, podłączanie auta po postoju (czy
   bateria była ładowana, widać po naładowaniu na starcie następnej trasy) i koszt 100 km. Zasady w [ZASADY.md](ZASADY.md).
-- **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na celu `hud` i/lub `panel` (klasa
+- **HUD i zegary** (`kombi.js`): warstwa obrazu przez usługę **cluster-render** na HUD (cel `hud`) i/lub na zegarach (klasa
   `content`, nigdy na wyłączność), jedno połączenie. Ustawienie **Gdzie pokazywać wskaźnik**: HUD (domyślnie), Zegary,
   HUD i zegary, Nigdzie. Co się wtedy dzieje z widgetami BMW, jest niżej. Gdy wskaźnika nie widać, nic nie jest rysowane.
   **To ustawienie jest osobne dla każdego profilu BMW**: zmiana zapisuje się dla kierowcy, który teraz jedzie
   (`players.json`, pole `where`), a gdy wsiada inny kierowca, ustawienie przełącza się na jego wybór. Kierowca, który
   jeszcze nic nie wybrał, zostaje przy tym, co ustawienie pokazuje w tej chwili.
-- **Wskaźnik na zegarach a widgety BMW** (ustawienie **Wskaźnik na zegarach**). Gdy coś jest rysowane na całych
-  zegarach (cel `panel`), BMW chowa swój widget, np. multimedia. Na środku zegarów (cel `map`) widget zostaje, ale sama
-  nasza warstwa zasłoniłaby tam mapę BMW. Dlatego:
-  - **Zawsze, widgety BMW przy Waze** (domyślnie): gdy na środku jest mapa Waze, wskaźnik jest na niej, a widgety BMW
-    zostają (sprawdzone na aucie). Bez Waze jest na całych zegarach, bez widgetów BMW.
-  - **Tylko przy Waze, widgety zawsze**: bez Waze nie ma wskaźnika na zegarach, a widgety BMW są cały czas.
+- **Wskaźnik na zegarach a widgety BMW.** Wskaźnik na zegarach sam trafia w pierwsze z trzech miejsc, które jest w aucie:
+  - **miejsce strzałki BMW** (cel `badge`), gdy zainstalowana jest aplikacja M Logo: widgety BMW zostają zawsze, z mapą BMW
+    i z Waze. Podczas trasy pierwszeństwo ma strzałka BMW, chyba że w jej miejscu jest logo M;
+  - **mapa Waze** (cel `map`), dopóki jest na środku zegarów: widgety BMW zostają. Sama nasza warstwa zasłoniłaby tam mapę
+    BMW, więc bez Waze wskaźnik tam nie trafia;
+  - **całe zegary** (cel `panel`): BMW chowa swój widget, np. multimedia, na czas, gdy wskaźnik jest widoczny.
 - **Logo M na zegarach** ma od wersji 0.5.0 osobna aplikacja,
   [M Logo](https://github.com/SzymonStach19/m-logo-overlay): widgety BMW zostają przy nim i z mapą BMW, i z Waze.
 
@@ -60,7 +60,7 @@ prądu i zużycie prądu (do kwoty „Zarobione”), wyzerowanie postępu kierow
   (w logu: `profiles: …`).
 - **Tryb jazdy** (`FES.statusFESVehicleDynamicSwitchHMI`): żeglowanie liczy się tylko w ECO PRO; bez tego sygnału w
   każdym trybie.
-- **Widżet multimediów na zegarach** bez Waze znika, gdy wskaźnik jest widoczny, i wraca ok. 3 s po nim: tak robią same zegary,
+- **Widżet multimediów na zegarach** bez aplikacji M Logo i bez Waze znika, gdy wskaźnik jest widoczny, i wraca ok. 3 s po nim: tak robią same zegary,
   gdy usługa cluster-render coś pokazuje (README cluster-render).
 - **Moc odzysku przy pełnej wskazówce** (60 kW) to oszacowanie do liczenia kWh i kwoty.
 - **Wyświetlacz HUD:** pozycja wskaźnika na HUD (`config.js` → `hud`) i jego czytelność do sprawdzenia na aucie.

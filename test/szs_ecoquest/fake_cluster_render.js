@@ -3,24 +3,24 @@
  * A stand-in for the cluster-render service (idrive-apps PROTOCOL.md, its README "Arbitration"): frames
  * `u32 len | type | body`, answers a client's hello as the iDrive 7 service does, then reports every target's state to
  * every client (as its first report does) and each change after. A target is `shown` while any client's layer on it is
- * visible and ready (every asset it samples has pixels), `lingering` for lingerMs once none is (then `idle`); `panel`
- * and `hud` share one scene id, so the one asked for second waits (`waiting`, reason `scene id in use by another
- * target`) until the other is idle; a target's scene stays published once shown until the other target of that id is
- * shown (`scene published` in the status). An asset is written (its status line's `N writes`) only while its target
+ * visible and ready (every asset it samples has pixels), `lingering` for lingerMs once none is (then `idle`); every
+ * target has a scene id of its own, which stays published once shown (`scene published` in the status). An asset is written (its status line's `N writes`) only while its target
  * is shown or lingering and it has pixels, as compositor.cpp render() does. Each layer's owner gets its state
  * (`hidden`, `stalled`, `waiting` with its reason, `shown`). The service's limits refuse with an `error` event: 8
  * layers a client, 16 assets a client, 16 MiB of pixel memory for every client (an asset counted twice, an image layer
  * iw x ih x 4 twice). `status` is answered in the service's own text format (server.cpp status_text).
+ * An image layer is ready once its pixels came. With opts.badge the service has the target `badge` too (guide_badge = 1:
+ * the place of BMW's turn arrow); without it, a layer on it is refused (`unknown target badge`), as by older services.
  * Records every J message and every F (image or asset pixels) message. Node 8 or newer.
  *
- *   node test/szs_mhybrid/fake_cluster_render.js <socket> <log.jsonl>   one JSON line per message: {t, conn, ...msg};
+ *   node test/szs_ecoquest/fake_cluster_render.js <socket> <log.jsonl>   one JSON line per message: {t, conn, ...msg};
  *       an F message: {t, conn, op: 'frame', ref, rects, bytes, file}, its pixels in <log dir>/frames/<n>.bin
  *   SIGUSR1: close every connection and the server, listen again 1 s later (a service restart).
  *   <socket>.ctl: a line {"target":"panel","state":"waiting","holder":"stock"} holds that target in that state for every
  *       client (a BMW take-over); {"target":"panel","state":"shown"} gives it back. {"error":{"op":..,"ref":..,"reason":..}}
  *       sends that error event to every client; {"writes":false} stops every asset write (a renderer that never writes),
  *       {"writes":true} lets them go again. Logged as {ev: 'ctl'}.
- *   require: createFake(socketPath, onMessage(rec), framesDir?, { lingerMs }) -> { restart(cb), close(cb),
+ *   require: createFake(socketPath, onMessage(rec), framesDir?, { lingerMs, badge }) -> { restart(cb), close(cb),
  *       target(name, state, holder), error(op, ref, reason), writes(on), state(name), statusText() }
  */
 const path = require('path');
@@ -28,9 +28,8 @@ const fs = require('fs');
 const net = require('net');
 
 const HELLO = { ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720,hud:800x480' };
-const SPECS = { map: { slot: '0x100', scene: '0x10004f0', size: '1088x480' }, panel: { slot: '0x203', scene: '0x1000400', size: '1920x720' }, hud: { slot: '0x323', scene: '0x1000400', size: '800x480' } };
-const NAMES = Object.keys(SPECS);
-const SHARED = { panel: 'hud', hud: 'panel' };
+const SPECS = { map: { slot: '0x100', scene: '0x10004f0', size: '1088x480' }, panel: { slot: '0x203', scene: '0x10004f8', size: '1920x720' }, hud: { slot: '0x323', scene: '0x1000400', size: '800x480' },
+    badge: { slot: '0x105', scene: '0x10004f1', size: '1920x720' } };
 const LIMITS = { perClient: 8, assetsPerClient: 16, pixelBytes: 16 << 20 };
 
 function frame(obj) {
@@ -52,7 +51,8 @@ function decodeFrame(body) {
 }
 
 function createFake(socketPath, onMessage, framesDir, opts) {
-    const lingerMs = opts && opts.lingerMs !== undefined ? opts.lingerMs : 3000;
+    const lingerMs = opts && opts.lingerMs !== undefined ? opts.lingerMs : 3000, badge = { on: !!(opts && opts.badge) };
+    const NAMES = Object.keys(SPECS), offered = (n) => !!SPECS[n] && (n !== 'badge' || badge.on);
     let server = null, connId = 0, frameNo = 0, layerId = 0, timer = null, writesOn = true;
     const conns = new Map();          // sock -> { id, app, layers: Map(ref -> { id, kind, target, klass, z, visible, binds }), assets: Map(ref -> {...}) }
     const T = {}, override = {};
@@ -60,7 +60,7 @@ function createFake(socketPath, onMessage, framesDir, opts) {
 
     const send = (sock, obj) => { try { sock.write(frame(obj)); } catch (e) { /* gone */ } };
     const targetEv = (n) => ({ ev: 'target', target: n, state: T[n].state, holder: T[n].holder, reason: T[n].reason, retry_in_ms: -1, rendering: T[n].rendering, guide_disabled: 0 });
-    const ready = (c, l) => Object.keys(l.binds).every((k) => { const a = c.assets.get(l.binds[k]); return !!(a && a.have); });
+    const ready = (c, l) => (l.kind !== 'image' || l.have) && Object.keys(l.binds).every((k) => { const a = c.assets.get(l.binds[k]); return !!(a && a.have); });
     const wantedBy = (n) => { let k = 0; conns.forEach((c) => c.layers.forEach((l) => { if (l.target === n && l.visible && ready(c, l)) k++; })); return k; };
     const requested = (n) => T[n].state === 'shown' || T[n].state === 'lingering';
     const memory = () => { let b = 0; conns.forEach((c) => { c.assets.forEach((a) => { b += a.w * a.h * (a.format === 'r8' ? 1 : 4) * 2; }); c.layers.forEach((l) => { b += l.bytes || 0; }); }); return b; };
@@ -82,7 +82,7 @@ function createFake(socketPath, onMessage, framesDir, opts) {
         const t = T[n], rendering = state === 'shown' || state === 'lingering' ? 'verified' : 'none';
         if (t.state === state && t.holder === (holder || 'none') && t.reason === (reason || '') && t.rendering === rendering) return false;
         t.state = state; t.holder = holder || 'none'; t.reason = reason || ''; t.rendering = rendering; t.since = Date.now();
-        if (state === 'shown') { t.published = true; if (SHARED[n]) T[SHARED[n]].published = false; }
+        if (state === 'shown') t.published = true;
         return true;
     }
     function recompute() {
@@ -91,7 +91,7 @@ function createFake(socketPath, onMessage, framesDir, opts) {
             const ov = override[n], want = wantedBy(n) > 0, t = T[n];
             let did;
             if (ov) did = setT(n, ov.state, ov.holder, ov.reason || (ov.holder === 'stock' ? 'held by stock content' : ''));
-            else if (want) did = SHARED[n] && requested(SHARED[n]) ? setT(n, 'waiting', 'none', 'scene id in use by another target') : setT(n, 'shown', 'us', '');
+            else if (want) did = setT(n, 'shown', 'us', '');
             else if (t.state === 'shown') did = setT(n, 'lingering', 'us', '');
             else if (t.state === 'lingering') did = Date.now() - t.since >= lingerMs ? setT(n, 'idle', 'none', '') : false;
             else did = setT(n, 'idle', 'none', '');
@@ -115,7 +115,7 @@ function createFake(socketPath, onMessage, framesDir, opts) {
     }
     function statusText() {
         const lines = ['upload: cap 5500 KB/s (ceiling 5500, floor 2000): the ceiling'];
-        NAMES.forEach((n) => {
+        NAMES.filter(offered).forEach((n) => {
             const t = T[n], s = SPECS[n];
             const rendering = t.rendering === 'verified' ? 'rendered: renderer 00000000-0000-0000-0000-000000000001 subscribed for 1 s' : !requested(n) && t.published ? 'scene published' : '';
             lines.push('target ' + n + ': slot ' + s.slot + ' scene ' + s.scene + ' ' + s.size + ': ' + t.state + (t.holder !== 'none' && t.holder !== 'us' ? ' (' + t.holder + ')' : t.holder === 'us' ? ' (us)' : '') +
@@ -151,6 +151,8 @@ function createFake(socketPath, onMessage, framesDir, opts) {
                         onMessage(rec);
                         const a = c.assets.get(f.ref);
                         if (a) { a.have = true; a.dirty = true; recompute(); }
+                        const il = c.layers.get(f.ref);
+                        if (il && il.kind === 'image') { il.have = true; recompute(); }
                         continue;
                     }
                     if (type !== 0x4a) { onMessage({ t: Date.now(), conn: id, binary: type, bytes: body.length }); continue; }
@@ -159,10 +161,11 @@ function createFake(socketPath, onMessage, framesDir, opts) {
                     onMessage(Object.assign({ t: Date.now(), conn: id }, m));
                     if (m.op === 'hello') {
                         c.app = String(m.app || '?');
-                        send(sock, HELLO);
-                        NAMES.forEach((n) => send(sock, targetEv(n)));
+                        send(sock, badge.on ? Object.assign({}, HELLO, { targets: HELLO.targets + ',badge:1920x720' }) : HELLO);
+                        NAMES.filter(offered).forEach((n) => send(sock, targetEv(n)));
                     } else if (m.op === 'layer') {
                         const bytes = m.kind === 'image' ? (m.iw || m.w) * (m.ih || m.h) * 4 * 2 : 0;
+                        if (!offered(m.target)) { send(sock, { ev: 'error', op: 'layer', ref: m.ref, reason: 'unknown target ' + m.target }); continue; }
                         if (c.layers.size >= LIMITS.perClient) { send(sock, { ev: 'error', op: 'layer', ref: m.ref, reason: 'too many layers' }); continue; }
                         if (memory() + bytes > LIMITS.pixelBytes) { send(sock, { ev: 'error', op: 'layer', ref: m.ref, reason: 'the service\'s pixel memory is full' }); continue; }
                         const l = { id: ++layerId, kind: m.kind, target: m.target, klass: m.class, z: m.z, sent: '', visible: m.visible === undefined ? 1 : m.visible, binds: {}, bytes };
@@ -198,7 +201,9 @@ function createFake(socketPath, onMessage, framesDir, opts) {
     }
     listen();
     return {
-        restart(cb) {
+        /** opts (badge) as of the next start: a service of another version, or with another setting. */
+        restart(cb, next) {
+            if (next && next.badge !== undefined) badge.on = !!next.badge;
             conns.forEach((c, s) => s.destroy());
             clearInterval(timer);
             server.close(() => setTimeout(() => listen(cb), 1000));
@@ -214,15 +219,15 @@ function createFake(socketPath, onMessage, framesDir, opts) {
             conns.forEach((c, s) => send(s, { ev: 'error', op, ref, reason }));
         },
         writes(on) { writesOn = !!on; onMessage({ t: Date.now(), ev: 'ctl', writes: writesOn }); recompute(); },
-        state: (name) => Object.assign({}, T[name]),
         socketPath,
+        state: (name) => Object.assign({}, T[name]),
         statusText,
     };
 }
 
 if (require.main === module) {
     const sock = process.argv[2], out = process.argv[3];
-    if (!sock || !out) { console.error('usage: node test/szs_mhybrid/fake_cluster_render.js <socket> <log.jsonl>'); process.exit(2); }
+    if (!sock || !out) { console.error('usage: node test/szs_ecoquest/fake_cluster_render.js <socket> <log.jsonl>'); process.exit(2); }
     const frames = path.join(path.dirname(out), 'frames');
     try { fs.mkdirSync(frames); } catch (e) { /* there */ }
     const fake = createFake(sock, (rec) => fs.appendFileSync(out, JSON.stringify(rec) + '\n'), frames);

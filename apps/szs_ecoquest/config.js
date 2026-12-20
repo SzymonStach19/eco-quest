@@ -78,7 +78,7 @@ module.exports = Object.freeze({
     },
     // the middle of the cluster (cluster-render's `map` target): where it lies on the 1920 x 720 panel, and what of ours goes
     // on it: over Waze's map (content, z 0), under what others put on top of that. A status older than staleMs is none;
-    // nobody on the map for backMs: the cluster's place is the panel again (setting "auto")
+    // nobody on the map for backMs: the indicator's place is the panel again (kombi.js: only where there is no better one)
     map: { x: 416, y: 120, w: 1088, h: 480, kombiZ: 5, staleMs: 4000, pollMs: 1000, backMs: 4000 },
     // the indicator on the head-up display (cluster-render target hud, 800 x 480): centred, in the lower half [U] where
     // it sits on the X5's HUD, to be checked on the car
